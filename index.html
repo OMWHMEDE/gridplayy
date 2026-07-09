@@ -3,1401 +3,1342 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-<title>Superstar Run</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>⭐</text></svg>" />
-<meta name="theme-color" content="#141a33" />
+<title>Neon Pocket — Pool</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='%2300e5ff'/><circle cx='8' cy='8' r='3' fill='%230b0f1e'/></svg>" />
+<meta name="theme-color" content="#0b0f1e" />
 <meta name="color-scheme" content="dark" />
 <style>
   /* ============================================================
-     SUPERSTAR RUN — styles
-     A 3D lane-runner "choice-gate" game. Mobile-first, iframe-safe.
+     NEON POCKET — neon-on-obsidian pool / billiards
+     Single file · canvas-2D · mobile-first · no dependencies
      ============================================================ */
   :root{
     --ink:#0b0f1e;
-    --hi:#ffd54a;
-    --hi2:#ff8a3d;
-    --good:#39e08b;
+    --ink2:#12172e;
+    --panel:rgba(14,19,40,0.82);
+    --panel2:rgba(20,26,52,0.9);
+    --cyan:#00e5ff;
+    --magenta:#ff3ea5;
+    --purple:#9b5cff;
+    --line:rgba(120,160,255,0.18);
+    --good:#37e0a0;
     --bad:#ff4d6d;
-    --style:#8b5cff;
-    --panel:rgba(12,16,34,0.72);
+    --gold:#ffd24a;
+    --txt:#eaf0ff;
+    --dim:rgba(234,240,255,0.6);
   }
   *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body{
     margin:0; padding:0; width:100%; height:100%; overflow:hidden;
-    background:#05060f; color:#fff;
+    background:var(--ink); color:var(--txt);
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
     user-select:none; -webkit-user-select:none; touch-action:none;
   }
   #app{ position:fixed; inset:0; }
-  canvas{ display:block; touch-action:none; }
+  canvas#game{ display:block; position:absolute; inset:0; touch-action:none; }
 
-  /* red damage / white flash overlays */
-  #flash{ position:fixed; inset:0; pointer-events:none; opacity:0; z-index:5;
-    background:radial-gradient(ellipse at center, rgba(255,255,255,0) 40%, rgba(255,60,90,0.55) 100%); }
-  #whiteflash{ position:fixed; inset:0; pointer-events:none; opacity:0; z-index:6; background:#fff; }
+  /* glow-ambient background used by menus */
+  .bgfx{ position:fixed; inset:0; z-index:0; pointer-events:none;
+    background:
+      radial-gradient(ellipse 60% 45% at 18% 12%, rgba(0,229,255,0.16), transparent 60%),
+      radial-gradient(ellipse 55% 40% at 85% 20%, rgba(255,62,165,0.14), transparent 60%),
+      radial-gradient(ellipse 70% 55% at 50% 108%, rgba(155,92,255,0.18), transparent 60%),
+      var(--ink);
+  }
 
-  /* vignette + motion for speed sense */
-  #vignette{ position:fixed; inset:0; pointer-events:none; z-index:4;
-    background:radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,0.45) 100%);
-    opacity:0.6; }
-
-  /* floating +N popups layer */
-  #popups{ position:fixed; inset:0; pointer-events:none; z-index:7; overflow:hidden; }
-  .popup{ position:absolute; transform:translate(-50%,-50%); font-weight:900;
-    font-size:clamp(20px,5vw,40px); letter-spacing:.5px; will-change:transform,opacity;
-    text-shadow:0 3px 0 rgba(0,0,0,0.35), 0 0 18px currentColor; white-space:nowrap; }
-
-  /* ---------- HUD ---------- */
-  #hud{ position:fixed; inset:0; z-index:8; pointer-events:none;
-    padding:calc(env(safe-area-inset-top,0px) + 14px) 16px 16px; }
-  #hud .row{ display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
-  .card{ background:var(--panel); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
-    border:1px solid rgba(255,255,255,0.12); border-radius:16px; padding:9px 14px;
-    box-shadow:0 8px 26px rgba(0,0,0,0.35); }
-  #scoreCard .label,#timeCard .label{ font-size:11px; letter-spacing:2px; opacity:.7; font-weight:700; text-transform:uppercase; }
-  #scoreVal{ font-size:clamp(26px,7vw,42px); font-weight:900; line-height:1; color:var(--hi);
-    text-shadow:0 0 20px rgba(255,213,74,.5); }
-  #timeVal{ font-size:clamp(22px,6vw,34px); font-weight:900; line-height:1; }
-  #timeCard{ text-align:right; }
-
-  /* tier + progress meter (bottom) */
-  #tierWrap{ position:fixed; left:50%; transform:translateX(-50%);
-    bottom:calc(env(safe-area-inset-bottom,0px) + 16px); width:min(560px,86vw); z-index:8; pointer-events:none; }
-  #tierLabel{ text-align:center; font-weight:900; letter-spacing:3px; font-size:13px; margin-bottom:7px;
-    text-transform:uppercase; text-shadow:0 2px 8px rgba(0,0,0,.5); }
-  #meter{ height:12px; border-radius:99px; background:rgba(255,255,255,0.14);
-    border:1px solid rgba(255,255,255,0.18); overflow:hidden; box-shadow:0 6px 18px rgba(0,0,0,.3); }
-  #meterFill{ height:100%; width:0%; border-radius:99px;
-    background:linear-gradient(90deg,var(--hi2),var(--hi)); transition:width .18s ease-out;
-    box-shadow:0 0 14px rgba(255,180,60,.7); }
-
-  /* ---------- Screens (start / result) ---------- */
+  /* ---------- Screens ---------- */
   .screen{ position:fixed; inset:0; z-index:20; display:flex; flex-direction:column;
-    align-items:center; justify-content:center; text-align:center; padding:24px;
-    background:radial-gradient(ellipse at 50% 30%, rgba(30,20,70,0.55), rgba(3,4,12,0.9));
-    backdrop-filter:blur(2px); }
+    align-items:center; padding:calc(env(safe-area-inset-top,0px) + 20px) 18px calc(env(safe-area-inset-bottom,0px) + 20px);
+    overflow-y:auto; }
   .screen.hidden{ display:none; }
-  .title{ font-size:clamp(40px,13vw,92px); font-weight:900; line-height:.92; margin:0;
-    background:linear-gradient(180deg,#fff 10%,var(--hi) 55%,var(--hi2) 100%);
+  .wrap{ width:100%; max-width:520px; margin:auto 0; }
+
+  .title{ text-align:center; font-weight:900; letter-spacing:1px; line-height:.95;
+    font-size:clamp(38px,12vw,72px); margin:8px 0 2px;
+    background:linear-gradient(180deg,#fff, var(--cyan) 55%, var(--purple));
     -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
-    filter:drop-shadow(0 6px 0 rgba(0,0,0,.25)); letter-spacing:-1px; }
-  .subtitle{ font-size:clamp(13px,3.6vw,18px); opacity:.85; margin:14px 0 0; font-weight:600; letter-spacing:.5px; }
-  .hintline{ margin-top:10px; font-size:clamp(12px,3.2vw,15px); opacity:.7; font-weight:600; }
+    filter:drop-shadow(0 0 22px rgba(0,229,255,.35)); }
+  .sub{ text-align:center; color:var(--dim); font-size:clamp(12px,3.4vw,15px); font-weight:600;
+    letter-spacing:2px; text-transform:uppercase; margin:0 0 18px; }
 
-  .btn{ pointer-events:auto; cursor:pointer; border:none; margin-top:30px;
-    font-weight:900; font-size:clamp(20px,5.5vw,26px); letter-spacing:1px; color:#241500;
-    padding:18px 44px; border-radius:99px; text-transform:uppercase;
-    background:linear-gradient(180deg,#ffe680,var(--hi) 45%,var(--hi2));
-    box-shadow:0 10px 0 #b25e14, 0 16px 30px rgba(0,0,0,.4);
-    transition:transform .08s ease, box-shadow .08s ease; }
-  .btn:active{ transform:translateY(6px); box-shadow:0 4px 0 #b25e14, 0 8px 16px rgba(0,0,0,.4); }
+  .panel{ background:var(--panel); border:1px solid var(--line); border-radius:18px;
+    padding:16px; margin:12px 0; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+    box-shadow:0 12px 40px rgba(0,0,0,.45); }
 
-  /* bouncy scale-in */
-  @keyframes pop-in{ 0%{ transform:scale(0); opacity:0; } 60%{ transform:scale(1.12); opacity:1; } 100%{ transform:scale(1); } }
-  .bounce{ animation:pop-in .5s cubic-bezier(.18,1.4,.4,1) both; }
-  @keyframes floaty{ 0%,100%{ transform:translateY(0); } 50%{ transform:translateY(-10px); } }
-  .float{ animation:floaty 2.6s ease-in-out infinite; }
+  /* level bar */
+  .lvlrow{ display:flex; align-items:center; gap:12px; }
+  .lvlbadge{ flex:none; width:52px; height:52px; border-radius:14px; display:grid; place-items:center;
+    font-weight:900; font-size:22px; color:var(--ink);
+    background:linear-gradient(135deg,var(--cyan),var(--purple));
+    box-shadow:0 0 20px rgba(0,229,255,.4); position:relative; }
+  .lvlbadge small{ position:absolute; bottom:4px; font-size:7px; letter-spacing:1px; color:rgba(0,0,0,.55); }
+  .lvlmeta{ flex:1; min-width:0; }
+  .lvlmeta .t{ display:flex; justify-content:space-between; font-size:12px; color:var(--dim); font-weight:700; }
+  .xpbar{ height:10px; border-radius:99px; background:rgba(255,255,255,.08); overflow:hidden; margin-top:6px;
+    border:1px solid rgba(255,255,255,.08); }
+  .xpfill{ height:100%; width:0%; border-radius:99px; transition:width .4s cubic-bezier(.2,.8,.2,1);
+    background:linear-gradient(90deg,var(--cyan),var(--magenta)); box-shadow:0 0 12px rgba(0,229,255,.6); }
 
-  /* result specifics */
-  #resultRating{ font-size:clamp(30px,9vw,60px); font-weight:900; margin:6px 0 2px;
-    text-shadow:0 0 26px currentColor; }
-  #resultScore{ font-size:clamp(48px,16vw,120px); font-weight:900; line-height:1; color:var(--hi);
-    text-shadow:0 0 30px rgba(255,213,74,.55); }
-  #resultScore .cap{ font-size:.34em; opacity:.7; letter-spacing:3px; display:block; color:#fff; text-shadow:none; margin-bottom:2px; }
-  #stars{ font-size:clamp(28px,8vw,46px); letter-spacing:6px; margin-top:8px; }
-  .badge{ display:inline-block; margin-top:14px; padding:7px 16px; border-radius:99px; font-weight:800;
-    font-size:clamp(12px,3.4vw,15px); letter-spacing:1px; background:rgba(255,255,255,.1);
-    border:1px solid rgba(255,255,255,.2); }
+  .stats{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:14px; }
+  .stat{ text-align:center; background:rgba(255,255,255,.04); border:1px solid var(--line); border-radius:12px; padding:10px 6px; }
+  .stat b{ display:block; font-size:clamp(18px,5vw,24px); font-weight:900; color:var(--cyan); }
+  .stat span{ font-size:10px; letter-spacing:1px; text-transform:uppercase; color:var(--dim); font-weight:700; }
 
-  /* tap hint pulsing on start */
-  @keyframes tapPulse{ 0%,100%{ opacity:.55; transform:scale(1);} 50%{ opacity:1; transform:scale(1.06);} }
-  .tap{ animation:tapPulse 1.4s ease-in-out infinite; }
+  .modebtn{ width:100%; display:flex; align-items:center; gap:14px; text-align:left; cursor:pointer;
+    border:1px solid var(--line); border-radius:16px; padding:16px; margin:10px 0; color:var(--txt);
+    background:linear-gradient(100deg, rgba(0,229,255,.10), rgba(155,92,255,.06));
+    transition:transform .08s ease, box-shadow .12s ease, border-color .12s; }
+  .modebtn:active{ transform:translateY(2px) scale(.995); }
+  .modebtn .ic{ flex:none; width:46px; height:46px; border-radius:12px; display:grid; place-items:center; font-size:24px;
+    background:rgba(0,0,0,.3); border:1px solid var(--line); }
+  .modebtn .tx b{ display:block; font-size:17px; font-weight:800; }
+  .modebtn .tx span{ font-size:12px; color:var(--dim); }
 
-  #loading{ position:fixed; inset:0; z-index:30; display:flex; align-items:center; justify-content:center;
-    background:#05060f; font-weight:800; letter-spacing:2px; color:var(--hi); }
+  .row2{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:4px; }
+  .btn{ cursor:pointer; border:1px solid var(--line); border-radius:14px; padding:14px; font-weight:800;
+    font-size:14px; letter-spacing:.5px; color:var(--txt); background:var(--panel2);
+    transition:transform .08s, border-color .12s, box-shadow .12s; }
+  .btn:active{ transform:translateY(2px); }
+  .btn.primary{ color:var(--ink); border:none; background:linear-gradient(135deg,var(--cyan),var(--purple));
+    box-shadow:0 8px 24px rgba(0,229,255,.3); }
+  .btn.magenta{ color:#fff; border:none; background:linear-gradient(135deg,var(--magenta),var(--purple)); }
+
+  .backbtn{ align-self:flex-start; cursor:pointer; background:none; border:none; color:var(--cyan);
+    font-weight:800; font-size:15px; padding:6px 2px; margin-bottom:4px; }
+
+  /* achievements */
+  .ach{ display:flex; gap:12px; align-items:center; padding:12px; border-radius:14px; margin:8px 0;
+    background:rgba(255,255,255,.03); border:1px solid var(--line); }
+  .ach.locked{ opacity:.45; }
+  .ach .ai{ flex:none; width:44px; height:44px; border-radius:11px; display:grid; place-items:center; font-size:22px;
+    background:rgba(0,0,0,.35); border:1px solid var(--line); }
+  .ach.done .ai{ background:linear-gradient(135deg,var(--gold),#ff9d3d); border:none; box-shadow:0 0 16px rgba(255,210,74,.4); }
+  .ach .at b{ display:block; font-size:15px; font-weight:800; }
+  .ach .at span{ font-size:12px; color:var(--dim); }
+
+  /* customize */
+  .swatchgrid{ display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+  .swatch{ cursor:pointer; border-radius:14px; padding:10px; border:2px solid transparent; position:relative;
+    background:rgba(255,255,255,.04); }
+  .swatch .prev{ height:56px; border-radius:10px; border:1px solid rgba(0,0,0,.4); }
+  .swatch .nm{ font-size:11px; font-weight:700; text-align:center; margin-top:8px; }
+  .swatch.sel{ border-color:var(--cyan); box-shadow:0 0 18px rgba(0,229,255,.35); }
+  .swatch.lock{ opacity:.5; cursor:not-allowed; }
+  .swatch .lk{ position:absolute; inset:0; display:grid; place-items:center; font-size:22px;
+    background:rgba(8,10,20,.55); border-radius:14px; }
+  .lk small{ position:absolute; bottom:8px; font-size:10px; font-weight:800; letter-spacing:1px; }
+
+  /* ---------- In-game HUD ---------- */
+  #gameScreen{ z-index:10; }
+  #topbar{ position:fixed; top:0; left:0; right:0; z-index:12; pointer-events:none;
+    padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 0;
+    display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+  .hudcard{ pointer-events:auto; background:var(--panel); border:1px solid var(--line); border-radius:14px;
+    padding:8px 12px; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); box-shadow:0 6px 22px rgba(0,0,0,.4); }
+  #turnCard{ text-align:left; min-width:120px; }
+  #turnCard .who{ font-weight:900; font-size:15px; }
+  #turnCard .grp{ font-size:11px; color:var(--dim); font-weight:700; letter-spacing:.5px; margin-top:1px; }
+  #turnCard .grp b.solid{ color:var(--gold); } #turnCard .grp b.stripe{ color:var(--cyan); }
+  #rightCard{ text-align:right; }
+  #rightCard .big{ font-weight:900; font-size:20px; color:var(--cyan); line-height:1; }
+  #rightCard .lab{ font-size:10px; letter-spacing:1px; color:var(--dim); text-transform:uppercase; font-weight:700; }
+  .iconbtn{ pointer-events:auto; width:40px; height:40px; border-radius:12px; border:1px solid var(--line);
+    background:var(--panel); color:var(--txt); font-size:18px; display:grid; place-items:center; cursor:pointer; }
+
+  /* foul / message banner */
+  #banner{ position:fixed; top:50%; left:50%; transform:translate(-50%,-50%) scale(.8); z-index:14;
+    padding:14px 28px; border-radius:16px; font-weight:900; letter-spacing:1px; font-size:clamp(20px,6vw,30px);
+    background:var(--panel2); border:1px solid var(--line); box-shadow:0 0 40px rgba(0,0,0,.6);
+    opacity:0; pointer-events:none; text-align:center; }
+  #banner.show{ animation:bannerPop 1.6s ease forwards; }
+  @keyframes bannerPop{ 0%{opacity:0; transform:translate(-50%,-50%) scale(.7);} 15%{opacity:1; transform:translate(-50%,-50%) scale(1.05);}
+    30%{transform:translate(-50%,-50%) scale(1);} 80%{opacity:1;} 100%{opacity:0; transform:translate(-50%,-50%) scale(1);} }
+
+  /* bottom controls: spin selector + power + buttons */
+  #bottombar{ position:fixed; left:0; right:0; bottom:0; z-index:12;
+    padding:0 12px calc(env(safe-area-inset-bottom,0px) + 12px);
+    display:flex; align-items:flex-end; justify-content:space-between; gap:10px; pointer-events:none; }
+  #spinWrap{ pointer-events:auto; display:flex; flex-direction:column; align-items:center; gap:4px; }
+  #spinLbl{ font-size:9px; letter-spacing:1px; color:var(--dim); text-transform:uppercase; font-weight:800; }
+  #spinCv{ width:64px; height:64px; border-radius:50%; background:var(--panel); border:1px solid var(--line);
+    box-shadow:0 6px 20px rgba(0,0,0,.4); cursor:pointer; touch-action:none; }
+  #powerWrap{ pointer-events:none; flex:1; max-width:200px; display:flex; flex-direction:column; align-items:center; gap:4px; }
+  #powerBar{ width:100%; height:12px; border-radius:99px; background:rgba(255,255,255,.08);
+    border:1px solid var(--line); overflow:hidden; }
+  #powerFill{ height:100%; width:0%; border-radius:99px;
+    background:linear-gradient(90deg,var(--good),var(--gold) 55%,var(--bad)); box-shadow:0 0 12px rgba(255,210,74,.5); }
+  #powerLbl{ font-size:9px; letter-spacing:1px; color:var(--dim); text-transform:uppercase; font-weight:800; }
+  #rightControls{ pointer-events:auto; display:flex; flex-direction:column; gap:8px; align-items:flex-end; }
+
+  /* result overlay */
+  #result{ position:fixed; inset:0; z-index:18; display:none; flex-direction:column; align-items:center; justify-content:center;
+    padding:24px; text-align:center; background:radial-gradient(ellipse at 50% 30%, rgba(20,26,60,.7), rgba(6,8,18,.94)); }
+  #result.show{ display:flex; }
+  #resTitle{ font-size:clamp(34px,11vw,64px); font-weight:900;
+    background:linear-gradient(180deg,#fff,var(--cyan) 60%,var(--purple)); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; }
+  #resSub{ color:var(--dim); font-weight:700; margin:6px 0 4px; font-size:15px; max-width:340px; }
+  #resXp{ font-size:20px; font-weight:900; color:var(--gold); margin:12px 0; }
+
+  /* toast */
+  #toasts{ position:fixed; top:calc(env(safe-area-inset-top,0px) + 64px); left:50%; transform:translateX(-50%);
+    z-index:40; display:flex; flex-direction:column; gap:8px; align-items:center; pointer-events:none; width:92%; max-width:420px; }
+  .toast{ background:var(--panel2); border:1px solid var(--line); border-radius:14px; padding:10px 16px;
+    display:flex; align-items:center; gap:10px; box-shadow:0 10px 30px rgba(0,0,0,.5);
+    animation:toastIn .4s cubic-bezier(.2,1.4,.4,1) both; }
+  .toast .ti{ font-size:22px; }
+  .toast b{ font-size:14px; } .toast span{ display:block; font-size:11px; color:var(--dim); }
+  @keyframes toastIn{ from{opacity:0; transform:translateY(-16px) scale(.9);} to{opacity:1; transform:none;} }
+
+  .hidden{ display:none !important; }
 </style>
 </head>
 <body>
-  <div id="app"></div>
+<div class="bgfx"></div>
+<div id="app">
+  <canvas id="game"></canvas>
 
-  <div id="vignette"></div>
-  <div id="flash"></div>
-  <div id="whiteflash"></div>
-  <div id="popups"></div>
+  <!-- ===== MAIN MENU ===== -->
+  <div class="screen" id="menuScreen">
+    <div class="wrap">
+      <h1 class="title">NEON POCKET</h1>
+      <p class="sub">Premium Pool · Real Physics</p>
 
-  <!-- In-game HUD -->
-  <div id="hud" style="display:none">
-    <div class="row">
-      <div class="card" id="scoreCard">
-        <div class="label">Fitness</div>
-        <div id="scoreVal">0</div>
+      <div class="panel">
+        <div class="lvlrow">
+          <div class="lvlbadge"><span id="mLvl">1</span><small>LEVEL</small></div>
+          <div class="lvlmeta">
+            <div class="t"><span>Level <b id="mLvl2">1</b></span><span id="mXptxt">0 / 150 XP</span></div>
+            <div class="xpbar"><div class="xpfill" id="mXpfill"></div></div>
+          </div>
+        </div>
+        <div class="stats">
+          <div class="stat"><b id="sGames">0</b><span>Games</span></div>
+          <div class="stat"><b id="sWin">0%</b><span>Win Rate</span></div>
+          <div class="stat"><b id="sBreak">0</b><span>Best Break</span></div>
+        </div>
       </div>
-      <div class="card" id="timeCard">
-        <div class="label">Time</div>
-        <div id="timeVal">75</div>
+
+      <button class="modebtn" data-mode="8ball">
+        <div class="ic">🎱</div>
+        <div class="tx"><b>8-Ball vs Computer</b><span>Full rules · solids vs stripes · AI opponent</span></div>
+      </button>
+      <button class="modebtn" data-mode="practice">
+        <div class="ic">🎯</div>
+        <div class="tx"><b>Practice &amp; Trick Shots</b><span>Freeform table · preset challenges</span></div>
+      </button>
+      <button class="modebtn" data-mode="timeattack">
+        <div class="ic">⏱️</div>
+        <div class="tx"><b>Time Attack</b><span>Clear as many as you can · beat your best</span></div>
+      </button>
+
+      <div class="row2">
+        <button class="btn" id="btnAch">🏆 Achievements</button>
+        <button class="btn magenta" id="btnCustom">🎨 Customize</button>
       </div>
     </div>
   </div>
-  <div id="tierWrap" style="display:none">
-    <div id="tierLabel">Rookie</div>
-    <div id="meter"><div id="meterFill"></div></div>
+
+  <!-- ===== ACHIEVEMENTS ===== -->
+  <div class="screen hidden" id="achScreen">
+    <div class="wrap">
+      <button class="backbtn" data-back>‹ Back</button>
+      <h1 class="title" style="font-size:clamp(28px,9vw,48px)">Achievements</h1>
+      <p class="sub" id="achCount">0 / 10 unlocked</p>
+      <div id="achList"></div>
+    </div>
   </div>
 
-  <!-- Start screen -->
-  <div class="screen" id="startScreen">
-    <h1 class="title float">SUPERSTAR<br/>RUN</h1>
-    <p class="subtitle">Eat healthy • Dodge the junk • Get fit &amp; glow up</p>
-    <button class="btn bounce" id="startBtn">TAP TO START</button>
-    <p class="hintline tap">Drag left / right to move</p>
+  <!-- ===== CUSTOMIZE ===== -->
+  <div class="screen hidden" id="customScreen">
+    <div class="wrap">
+      <button class="backbtn" data-back>‹ Back</button>
+      <h1 class="title" style="font-size:clamp(28px,9vw,48px)">Customize</h1>
+      <p class="sub">Unlock more by leveling up</p>
+      <div class="panel">
+        <div style="font-weight:800; margin-bottom:10px;">🟢 Table Felt</div>
+        <div class="swatchgrid" id="feltGrid"></div>
+      </div>
+      <div class="panel">
+        <div style="font-weight:800; margin-bottom:10px;">🎋 Cue Stick</div>
+        <div class="swatchgrid" id="cueGrid"></div>
+      </div>
+    </div>
   </div>
 
-  <!-- Result screen -->
-  <div class="screen hidden" id="resultScreen">
-    <div class="badge bounce" id="modeBadge">RUN COMPLETE</div>
-    <div id="resultRating" class="bounce">SUPERSTAR</div>
-    <div id="stars" class="bounce">★★★★★</div>
-    <div id="resultScore" class="bounce"><span class="cap">FINAL FITNESS</span><span id="finalScore">0</span></div>
-    <button class="btn bounce" id="againBtn">PLAY AGAIN</button>
+  <!-- ===== GAME HUD ===== -->
+  <div id="gameScreen" class="hidden">
+    <div id="topbar">
+      <div class="hudcard" id="turnCard">
+        <div class="who" id="turnWho">Your Turn</div>
+        <div class="grp" id="turnGrp">Open table</div>
+      </div>
+      <div style="display:flex; gap:8px; align-items:flex-start;">
+        <div class="hudcard" id="rightCard">
+          <div class="big" id="rightBig">0</div>
+          <div class="lab" id="rightLab">Score</div>
+        </div>
+        <button class="iconbtn" id="btnMenu2">☰</button>
+      </div>
+    </div>
+
+    <div id="bottombar">
+      <div id="spinWrap">
+        <div id="spinLbl">Spin</div>
+        <canvas id="spinCv" width="132" height="132"></canvas>
+      </div>
+      <div id="powerWrap">
+        <div id="powerLbl">Power</div>
+        <div id="powerBar"><div id="powerFill"></div></div>
+      </div>
+      <div id="rightControls">
+        <button class="btn" id="btnHint" style="padding:10px 14px;">⤺ Reset</button>
+      </div>
+    </div>
+
+    <div id="banner"></div>
+
+    <div id="result">
+      <div id="resTitle">GAME OVER</div>
+      <div id="resSub"></div>
+      <div id="resXp"></div>
+      <div class="row2" style="width:min(360px,86vw)">
+        <button class="btn primary" id="btnReplay">Play Again</button>
+        <button class="btn" id="btnToMenu">Main Menu</button>
+      </div>
+    </div>
   </div>
 
-  <div id="loading">LOADING…</div>
+  <div id="toasts"></div>
+</div>
 
-  <script src="https://unpkg.com/three@0.128.0/build/three.min.js"></script>
-  <!-- Post-processing (bloom) — same Three.js r128 distribution, loaded in dependency order -->
-  <script src="https://unpkg.com/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
-  <script src="https://unpkg.com/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
-  <script src="https://unpkg.com/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
-  <script src="https://unpkg.com/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
-  <script src="https://unpkg.com/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
-  <script src="https://unpkg.com/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
-  <script>
-  "use strict";
-  /* =====================================================================
-     SUPERSTAR RUN
-     A single-file 3D "choice-gate" lane runner.
-     Sections:  CONFIG → AUDIO → SCENE → CHARACTER → WORLD/POOLS →
-                SPAWNER → INPUT → PARTICLES/POPUPS → HUD → GAME LOOP
-     ===================================================================== */
+<script>
+"use strict";
+/* =====================================================================
+   NEON POCKET — a single-file, dependency-free pool game.
+   Layout:  STORAGE → PROGRESSION → COSMETICS → TABLE/PHYSICS →
+            BALLS/RACK → RENDER → AIM/INPUT → RULES → AI → LOOP → UI
+   ===================================================================== */
 
-  /* ------------------------------------------------------------------ */
-  /* CONFIG — tweak these for balancing. All clearly commented.          */
-  /* ------------------------------------------------------------------ */
-  const CFG = {
-    ENDLESS:        false,   // <-- flip to true for endless escalating-speed mode
+/* ------------------------------------------------------------------ */
+/* STORAGE — localStorage with try/catch so it never crashes the game */
+/* ------------------------------------------------------------------ */
+const SAVE_KEY = "neonpocket.v1";
+const DEFAULT_SAVE = {
+  xp:0, gamesPlayed:0, wins:0, winStreak:0, bestStreak:0, bestBreak:0,
+  bestTimeAttack:0, achievements:{}, felt:"green", cue:"maple",
+};
+let save = loadSave();
+function loadSave(){
+  try{
+    const raw = localStorage.getItem(SAVE_KEY);
+    if(!raw) return Object.assign({}, DEFAULT_SAVE);
+    const p = JSON.parse(raw);
+    return Object.assign({}, DEFAULT_SAVE, p, { achievements: Object.assign({}, p.achievements||{}) });
+  }catch(e){ return Object.assign({}, DEFAULT_SAVE); }
+}
+function persist(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }catch(e){} }
 
-    LANES:          3,       // number of lanes
-    LANE_WIDTH:     2.2,     // world units between lane centers
-    START_SPEED:    22,      // forward units / second at run start
-    MAX_SPEED:      46,      // speed cap (timed mode)
-    SPEED_RAMP:     0.55,    // speed gained per second (slow increase)
-    ENDLESS_RAMP:   0.9,     // faster ramp in endless mode
+/* ------------------------------------------------------------------ */
+/* PROGRESSION — XP / levels / achievements                            */
+/* ------------------------------------------------------------------ */
+function levelInfo(xp){
+  let lvl=1, need=150, rem=xp;
+  while(rem>=need){ rem-=need; lvl++; need=Math.round(need*1.28); }
+  return { level:lvl, cur:rem, need, total:xp };
+}
+function addXP(amount, reason){
+  if(amount<=0) return;
+  const before = levelInfo(save.xp).level;
+  save.xp += amount; persist();
+  const after = levelInfo(save.xp).level;
+  if(reason) toast("✨","+"+amount+" XP", reason);
+  if(after>before){ toast("⬆️","Level Up!","You reached level "+after); if(after>=5) unlockAch("level5"); }
+  refreshMenuStats();
+}
 
-    RUN_SECONDS:    75,      // length of a timed run (~60-90s)
+const ACHIEVEMENTS = [
+  { id:"first_pot",   icon:"🎱", name:"First Blood",   desc:"Pot your very first ball" },
+  { id:"table_run",   icon:"🧹", name:"Table Runner",   desc:"Clear all of your group's balls" },
+  { id:"streak5",     icon:"🔥", name:"Hot Streak",     desc:"Win 5 games in a row" },
+  { id:"big_break",   icon:"💥", name:"Big Break",      desc:"Sink 3+ balls on a single break" },
+  { id:"bank8",       icon:"🎯", name:"Bank Master",    desc:"Win by potting the 8 off a rail" },
+  { id:"multi",       icon:"⚡", name:"Sharpshooter",   desc:"Pot 3+ balls in one shot" },
+  { id:"english",     icon:"🌀", name:"English Major",  desc:"Pot a ball while using spin" },
+  { id:"ta100",       icon:"⏱️", name:"Time Lord",      desc:"Score 100+ in Time Attack" },
+  { id:"clean_win",   icon:"🏆", name:"Flawless",       desc:"Win an 8-ball game without a foul" },
+  { id:"level5",      icon:"⭐", name:"Rising Star",    desc:"Reach level 5" },
+];
+function unlockAch(id){
+  if(save.achievements[id]) return;
+  const a = ACHIEVEMENTS.find(x=>x.id===id); if(!a) return;
+  save.achievements[id]=true; persist();
+  toast(a.icon, "Achievement!", a.name);
+  addXP(75, null);
+}
 
-    SPAWN_AHEAD:    120,     // how far ahead (world units) things appear
-    RECYCLE_BEHIND: 16,      // units behind camera before recycle
-    SEG_LEN:        40,      // length of one track segment
-    SEG_COUNT:      7,       // pooled track segments (SEG_LEN*SEG_COUNT must exceed view)
+/* ------------------------------------------------------------------ */
+/* COSMETICS — unlockable felt colors + cue designs (by level)         */
+/* ------------------------------------------------------------------ */
+const FELTS = [
+  { id:"green",   name:"Tournament",  lvl:0, cloth:"#12855a", cloth2:"#0c6444", rail:"#5a3b23", rail2:"#3d2717" },
+  { id:"blue",    name:"Championship",lvl:0, cloth:"#1668c9", cloth2:"#0f4a94", rail:"#3a2a4a", rail2:"#261a33" },
+  { id:"crimson", name:"Crimson",     lvl:3, cloth:"#b8324a", cloth2:"#8a1f34", rail:"#2a2030", rail2:"#1a1420" },
+  { id:"neon",    name:"Neon Void",   lvl:5, cloth:"#3a1e6e", cloth2:"#241046", rail:"#0d1533", rail2:"#070c1f" },
+  { id:"slate",   name:"Obsidian",    lvl:8, cloth:"#26303f", cloth2:"#171e29", rail:"#101722", rail2:"#0a0f18" },
+  { id:"sunset",  name:"Sunset",      lvl:12,cloth:"#c85a2a", cloth2:"#9a3d1a", rail:"#3a2038", rail2:"#251426" },
+];
+const CUES = [
+  { id:"maple",  name:"Maple",     lvl:0, shaft:"#e6b877", shaft2:"#b5854a", tip:"#3a6ea5", butt:"#5a3b23" },
+  { id:"cyan",   name:"Cyber Cyan",lvl:2, shaft:"#bfeaff", shaft2:"#4fc9ff", tip:"#00e5ff", butt:"#0a3a4a" },
+  { id:"magenta",name:"Magenta",   lvl:4, shaft:"#ffc4e6", shaft2:"#ff6fb5", tip:"#ff3ea5", butt:"#4a0a2e" },
+  { id:"gold",   name:"Gold Rush", lvl:7, shaft:"#ffe9a8", shaft2:"#e0b23a", tip:"#ffd24a", butt:"#5a4410" },
+  { id:"carbon", name:"Carbon",    lvl:10,shaft:"#8a93a6", shaft2:"#4a5266", tip:"#9b5cff", butt:"#161a22" },
+];
+function feltOf(){ return FELTS.find(f=>f.id===save.felt) || FELTS[0]; }
+function cueOf(){ return CUES.find(c=>c.id===save.cue) || CUES[0]; }
 
-    GAP_MIN:        18,      // min distance between spawned events
-    GAP_MAX:        30,      // max distance between spawned events
+/* ------------------------------------------------------------------ */
+/* TABLE GEOMETRY + PHYSICS CONSTANTS  (table-space units)             */
+/* ------------------------------------------------------------------ */
+const PW = 880, PH = 440;          // playing field: cushion-nose to cushion-nose (2:1)
+const R = 10.2;                    // ball radius
+const POCKET_R = 21;               // pocket capture radius
+const RAIL = 34;                   // rail (wood) thickness for rendering
+const CORNER_MOUTH = 27, SIDE_MOUTH = 25; // cushion gap half-widths at pockets
 
-    LANE_LERP:      12,      // lane interpolation stiffness (higher = snappier)
-    MAX_LEAN:       0.5,     // max character tilt (radians) when moving sideways
+const ROLL_DECEL = 26;             // constant rolling resistance (units/s^2)
+const LINEAR_DRAG = 0.62;          // velocity-proportional drag (per second)
+const STOP_SPEED = 4.2;            // below this a ball is considered stopped
+const RAIL_E = 0.86;               // cushion energy retention
+const BALL_E = 0.965;              // ball-to-ball restitution (near elastic)
+const MAX_SHOT_SPEED = 1560;       // hardest possible strike
+const PHYS_DT = 1/240;             // fixed physics substep
 
-    COIN_VALUE:     10,      // fitness gained per healthy food (junk food subtracts the same)
+// six pockets (centres at cushion corners + long-rail midpoints)
+const POCKETS = [
+  {x:0,   y:0,   corner:true},  {x:PW/2, y:0,   corner:false}, {x:PW, y:0,   corner:true},
+  {x:0,   y:PH,  corner:true},  {x:PW/2, y:PH,  corner:false}, {x:PW, y:PH,  corner:true},
+];
 
-    // Fitness → body fraction (0 = fully unfit, 1 = fully fit); body SHAPE morphs smoothly.
-    FIT_FULL:       820,     // fitness score at which the body is fully lean/athletic
-    MORPH_LERP:     2.6,     // how fast the body eases toward its target shape (no snapping)
+/* ------------------------------------------------------------------ */
+/* BALLS + RACK                                                        */
+/* ------------------------------------------------------------------ */
+const BALL_BASE = {
+  1:"#f2c200", 2:"#1c4fd6", 3:"#d62828", 4:"#7a2f9e",
+  5:"#e0731f", 6:"#1f7a3f", 7:"#7a1f2b", 8:"#141414",
+};
+function baseColor(n){ return n<=8 ? BALL_BASE[n] : BALL_BASE[n-8]; }
+function ballType(n){ return n===0?"cue" : n===8?"eight" : n<8?"solid":"stripe"; }
 
-    // Body-proportion morph tiers, interpolated across the fitness fraction.
-    // Tune freely: belly size, limb thickness, overall body width, posture tilt (radians, +slump).
-    BODY_MORPH: {
-      UNFIT:         { belly:1.7,  limb:1.4,  width:1.4,  posture:0.20 },  // rounder, thick, slumped
-      GETTING_THERE: { belly:0.7,  limb:1.05, width:1.05, posture:0.05 },  // trimming toward normal
-      FIT:           { belly:0.05, limb:0.9,  width:0.92, posture:-0.06 }, // lean, upright, confident
-    },
+let balls = [];      // active balls
+let sinking = [];    // balls animating into a pocket
 
-    // Character palette — one-line swappable. Vibrant with one pop accent (orange sneakers).
-    CHAR: {
-      skin:   0xffc9a0,
-      hair:   0x3a2b22,
-      tank:   0x18c3b6,   // teal tank top (body)
-      shorts: 0x2b2f5e,   // navy shorts
-      shoe:   0xff7a3d,   // ORANGE accent (sneakers)
-      shoeToe:0xf2f2f2,
-      eye:    0x222634,
-      glow:   0x8dffbf,   // top-tier emissive glow / aura
-    },
+function makeBall(n, x, y){
+  return { n, x, y, vx:0, vy:0, type:ballType(n),
+           color: n===0? "#f5f5f5" : baseColor(n), potted:false };
+}
+function cueBall(){ return balls.find(b=>b.n===0); }
 
-    // fitness tiers: score threshold, name, body color, emissive, aura, crown, trail
-    // (glow/aura/crown/trail are the top-tier payoff; body shape is driven by FIT_FULL above)
-    TIERS: [
-      { at:0,   name:"Sluggish",   color:0x9a7a55, emissive:0x1c1206, glow:0.0, aura:false, crown:false, trail:false },
-      { at:150, name:"Warming Up", color:0x8bc34a, emissive:0x1f3d0a, glow:0.25,aura:false, crown:false, trail:false },
-      { at:420, name:"Athletic",   color:0x39e08b, emissive:0x0a5c3a, glow:0.6, aura:true,  crown:false, trail:true  },
-      { at:820, name:"Superstar",  color:0x8dffbf, emissive:0x00c060, glow:1.0, aura:true,  crown:true,  trail:true  },
-    ],
+// Standard-ish 8-ball rack (8 centred, mixed back corners).
+const RACK_LAYOUT = [ [1], [11,2], [3,8,10], [12,4,13,5], [6,14,7,15,9] ];
+function rackBalls(includeCue){
+  balls = []; sinking = [];
+  const footX = PW*0.72, footY = PH/2;
+  const sp = 2*R + 0.6;
+  for(let row=0; row<RACK_LAYOUT.length; row++){
+    const nums = RACK_LAYOUT[row];
+    for(let j=0;j<nums.length;j++){
+      const x = footX + row*sp*0.8660 + (Math.random()-0.5)*0.4;
+      const y = footY + (j - row/2)*sp + (Math.random()-0.5)*0.4;
+      balls.push(makeBall(nums[j], x, y));
+    }
+  }
+  if(includeCue!==false) balls.push(makeBall(0, PW*0.25, PH/2));
+}
 
-    PALETTE: {
-      bg:      0x141a33,
-      fog:     0x141a33,
-      ground:  0x1c2450,
-      track:   0x2a3570,
-      trackEdge:0x59e6ff,
-      lane:    0x3a4790,
-      good:    0x39e08b,
-      bad:     0xff4d6d,
-      style:   0x8b5cff,
-      coin:    0xffd54a,
-      healthy: 0x5ddc7a,     // healthy food / +fitness
-      junk:    0xff7a3d,     // junk food / -fitness
-    },
+/* ------------------------------------------------------------------ */
+/* PHYSICS STEP                                                         */
+/* ------------------------------------------------------------------ */
+function stepPhysics(dt){
+  const live = balls.filter(b=>!b.potted);
+  for(const b of live){
+    if(b.vx===0 && b.vy===0) continue;
+    b.x += b.vx*dt; b.y += b.vy*dt;
+    let sp = Math.hypot(b.vx,b.vy);
+    if(sp>0){
+      let ns = sp*(1 - LINEAR_DRAG*dt) - ROLL_DECEL*dt;
+      if(ns < STOP_SPEED) ns = 0;
+      const k = ns/sp; b.vx*=k; b.vy*=k;
+    }
+    railCollide(b);
+  }
+  for(let i=0;i<live.length;i++)
+    for(let j=i+1;j<live.length;j++)
+      ballCollide(live[i], live[j]);
+  for(const b of live) pocketCheck(b);
+}
+
+function nearPocketGap(b){
+  for(const p of POCKETS){
+    if(Math.hypot(b.x-p.x, b.y-p.y) < POCKET_R*1.7) return true;
+  }
+  return false;
+}
+function railCollide(b){
+  if(nearPocketGap(b)) return;
+  let hit=false;
+  if(b.x < R){ b.x=R; if(b.vx<0){ b.vx=-b.vx*RAIL_E; hit=true; } }
+  else if(b.x > PW-R){ b.x=PW-R; if(b.vx>0){ b.vx=-b.vx*RAIL_E; hit=true; } }
+  if(b.y < R){ b.y=R; if(b.vy<0){ b.vy=-b.vy*RAIL_E; hit=true; } }
+  else if(b.y > PH-R){ b.y=PH-R; if(b.vy>0){ b.vy=-b.vy*RAIL_E; hit=true; } }
+  if(hit){
+    if(shot) shot.railHit=true;
+    // side english kicks the rebound tangentially, then is spent
+    if(b.n===0 && shot && Math.abs(shot.spin.x)>0.05){
+      const spd=Math.hypot(b.vx,b.vy)||1;
+      const tx=-b.vy/spd, tyv=b.vx/spd;   // tangent to current velocity
+      b.vx += tx * shot.spin.x * spd*0.16;
+      b.vy += tyv* shot.spin.x * spd*0.16;
+      shot.spin.x *= 0.5;
+    }
+    if(Math.hypot(b.vx,b.vy)>60) sfx.rail();
+  }
+}
+function ballCollide(a,b){
+  let dx=b.x-a.x, dy=b.y-a.y;
+  let dist=Math.hypot(dx,dy);
+  const min=2*R;
+  if(dist>=min || dist===0) return;
+  const nx=dx/dist, ny=dy/dist;
+  const overlap=(min-dist)/2;
+  a.x-=nx*overlap; a.y-=ny*overlap; b.x+=nx*overlap; b.y+=ny*overlap;
+  const rvx=b.vx-a.vx, rvy=b.vy-a.vy;
+  const vn=rvx*nx+rvy*ny;
+  if(vn>0) return; // separating
+  const jImp = -(1+BALL_E)*vn/2; // equal masses (invMass 1 each → denom 2)
+  const ix=jImp*nx, iy=jImp*ny;
+  a.vx-=ix; a.vy-=iy; b.vx+=ix; b.vy+=iy;
+
+  // first cue→object contact: rules bookkeeping + apply follow/draw
+  if((a.n===0||b.n===0) && shot && shot.firstHit===null){
+    shot.firstHit = (a.n===0? b.n : a.n);
+    const cue = a.n===0?a:b;
+    if(Math.abs(shot.spin.y)>0.03){
+      const dir=shot.travelDir, spd=shot.launchSpeed;
+      const k = shot.spin.y * spd * 0.42; // +follow forward, −draw backward
+      cue.vx += dir.x*k; cue.vy += dir.y*k;
+      shot.usedSpin = true; shot.spin.y *= 0.15;
+    }
+    if(Math.abs(shot.spin.x)>0.03) shot.usedSpin = true;
+  }
+  const impactSpeed=Math.abs(vn);
+  if(impactSpeed>40) sfx.click(Math.min(1,impactSpeed/700));
+}
+function pocketCheck(b){
+  for(const p of POCKETS){
+    if(Math.hypot(b.x-p.x, b.y-p.y) < POCKET_R - R*0.15){
+      b.potted=true;
+      sinking.push({ n:b.n, color:b.color, type:b.type, x:b.x, y:b.y, tx:p.x, ty:p.y, t:0 });
+      if(shot) shot.potted.push(b.n);
+      sfx.pocket();
+      return;
+    }
+  }
+}
+function allStopped(){
+  return balls.every(b=>b.potted || (b.vx===0 && b.vy===0));
+}
+
+/* ------------------------------------------------------------------ */
+/* RENDER                                                              */
+/* ------------------------------------------------------------------ */
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+let view = { ox:0, oy:0, scale:1, dpr:1 };
+let feltPattern = null, feltPatternKey = "";
+
+function resize(){
+  const dpr = Math.min(window.devicePixelRatio||1, 2.5);
+  const w = window.innerWidth, h = window.innerHeight;
+  canvas.width = Math.round(w*dpr); canvas.height = Math.round(h*dpr);
+  canvas.style.width=w+"px"; canvas.style.height=h+"px";
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  view.dpr=dpr;
+  const fullW = PW + RAIL*2, fullH = PH + RAIL*2;
+  const padX = 14, padTop = 82, padBot = 100;
+  const availW = w - padX*2, availH = h - padTop - padBot;
+  view.scale = Math.min(availW/fullW, availH/fullH);
+  const drawW = fullW*view.scale, drawH = fullH*view.scale;
+  view.ox = (w-drawW)/2 + RAIL*view.scale;
+  view.oy = padTop + (availH-drawH)/2 + RAIL*view.scale;
+}
+window.addEventListener("resize", resize);
+
+function tx(x){ return view.ox + x*view.scale; }
+function ty(y){ return view.oy + y*view.scale; }
+
+function shade(hex, amt){
+  const c=parseInt(hex.slice(1),16); let r=(c>>16)&255,g=(c>>8)&255,b=c&255;
+  if(amt>0){ r+=(255-r)*amt; g+=(255-g)*amt; b+=(255-b)*amt; }
+  else { r*=(1+amt); g*=(1+amt); b*=(1+amt); }
+  return `rgb(${r|0},${g|0},${b|0})`;
+}
+
+function buildFeltPattern(felt){
+  if(feltPatternKey===felt.id && feltPattern) return feltPattern;
+  const s=48, c=document.createElement("canvas"); c.width=c.height=s;
+  const g=c.getContext("2d");
+  g.fillStyle=felt.cloth; g.fillRect(0,0,s,s);
+  for(let i=0;i<420;i++){
+    g.fillStyle = shade(felt.cloth, (Math.random()-0.5)*0.16);
+    g.fillRect(Math.random()*s, Math.random()*s, 1.4, 1.4);
+  }
+  feltPattern = ctx.createPattern(c,"repeat");
+  feltPatternKey = felt.id;
+  return feltPattern;
+}
+
+function drawTable(){
+  const felt = feltOf(), s=view.scale;
+  const x0=tx(0), y0=ty(0), fw=PW*s, fh=PH*s;
+  // wood rails (rounded frame)
+  const rx=x0-RAIL*s, ry=y0-RAIL*s, rw=fw+RAIL*2*s, rh=fh+RAIL*2*s;
+  // outer drop shadow
+  ctx.save(); ctx.shadowColor="rgba(0,0,0,0.55)"; ctx.shadowBlur=30*s; ctx.shadowOffsetY=14*s;
+  roundRect(rx,ry,rw,rh, 22*s); ctx.fillStyle=felt.rail; ctx.fill(); ctx.restore();
+  const railGrad=ctx.createLinearGradient(rx,ry,rx,ry+rh);
+  railGrad.addColorStop(0, shade(felt.rail,0.28));
+  railGrad.addColorStop(0.5, felt.rail);
+  railGrad.addColorStop(1, felt.rail2);
+  roundRect(rx,ry,rw,rh, 22*s); ctx.fillStyle=railGrad; ctx.fill();
+  // rail gloss highlight (top)
+  ctx.save(); roundRect(rx,ry,rw,rh,22*s); ctx.clip();
+  const gloss=ctx.createLinearGradient(rx,ry,rx,ry+rh*0.35);
+  gloss.addColorStop(0,"rgba(255,255,255,0.18)"); gloss.addColorStop(1,"rgba(255,255,255,0)");
+  ctx.fillStyle=gloss; ctx.fillRect(rx,ry,rw,rh*0.35);
+  ctx.restore();
+  // inner shadow lip
+  roundRect(x0-6*s,y0-6*s,fw+12*s,fh+12*s, 10*s); ctx.fillStyle="rgba(0,0,0,0.5)"; ctx.fill();
+
+  // felt bed
+  ctx.save();
+  roundRect(x0,y0,fw,fh, 6*s); ctx.clip();
+  ctx.fillStyle=buildFeltPattern(felt); ctx.fillRect(x0,y0,fw,fh);
+  const lg=ctx.createRadialGradient(x0+fw/2,y0+fh*0.4,fh*0.1, x0+fw/2,y0+fh/2,fw*0.62);
+  lg.addColorStop(0, shade(felt.cloth,0.16)); lg.addColorStop(0.55,"rgba(0,0,0,0)");
+  lg.addColorStop(1,"rgba(0,0,0,0.42)");
+  ctx.fillStyle=lg; ctx.fillRect(x0,y0,fw,fh);
+  // head string + spots
+  ctx.strokeStyle="rgba(255,255,255,0.10)"; ctx.lineWidth=1.5;
+  ctx.beginPath(); ctx.moveTo(tx(PW*0.25),y0); ctx.lineTo(tx(PW*0.25),y0+fh); ctx.stroke();
+  ctx.fillStyle="rgba(255,255,255,0.14)";
+  for(const sx of [0.25,0.72]){ dot(tx(PW*sx),ty(PH/2), 2.4*s); }
+  ctx.restore();
+
+  // cushion noses
+  ctx.fillStyle=shade(felt.cloth,-0.28);
+  const cW=6*s;
+  ctx.fillRect(x0,y0-cW,fw,cW); ctx.fillRect(x0,y0+fh,fw,cW);
+  ctx.fillRect(x0-cW,y0,cW,fh); ctx.fillRect(x0+fw,y0,cW,fh);
+
+  // pockets
+  for(const p of POCKETS){
+    const px=tx(p.x), py=ty(p.y), pr=POCKET_R*s*(p.corner?1.18:1.05);
+    ctx.beginPath(); ctx.arc(px,py,pr*1.14,0,7); ctx.fillStyle=shade(felt.rail,0.35); ctx.fill();
+    const pg=ctx.createRadialGradient(px,py,pr*0.2,px,py,pr);
+    pg.addColorStop(0,"#000"); pg.addColorStop(0.7,"#05060c"); pg.addColorStop(1,"#12151f");
+    ctx.beginPath(); ctx.arc(px,py,pr,0,7); ctx.fillStyle=pg; ctx.fill();
+  }
+}
+
+function drawBall(b){
+  const s=view.scale, x=tx(b.x), y=ty(b.y), r=R*s;
+  // soft contact shadow
+  ctx.beginPath(); ctx.ellipse(x+r*0.28, y+r*0.42, r*1.02, r*0.7, 0,0,7);
+  ctx.fillStyle="rgba(0,0,0,0.38)"; ctx.fill();
+  // base sphere gradient (light from top-left)
+  const g=ctx.createRadialGradient(x-r*0.36,y-r*0.4,r*0.12, x,y,r*1.05);
+  if(b.type==="stripe"){ g.addColorStop(0,"#ffffff"); g.addColorStop(0.55,"#f0f0f0"); g.addColorStop(1,"#b8b8b8"); }
+  else { g.addColorStop(0, shade(b.color,0.55)); g.addColorStop(0.5, b.color); g.addColorStop(1, shade(b.color,-0.42)); }
+  ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fillStyle=g; ctx.fill();
+
+  if(b.type==="stripe"){
+    ctx.save(); ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.clip();
+    const bg=ctx.createLinearGradient(x,y-r*0.5,x,y+r*0.5);
+    bg.addColorStop(0, shade(b.color,0.35)); bg.addColorStop(0.5,b.color); bg.addColorStop(1, shade(b.color,-0.25));
+    ctx.fillStyle=bg; ctx.fillRect(x-r, y-r*0.52, r*2, r*1.04);
+    ctx.restore();
+  }
+  if(b.n!==0){
+    ctx.beginPath(); ctx.arc(x-r*0.02,y-r*0.02, r*0.46, 0,7);
+    ctx.fillStyle="#f7f7f2"; ctx.fill();
+    ctx.fillStyle="#1a1a1a"; ctx.font=`900 ${r*0.62}px -apple-system,Arial`;
+    ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.fillText(b.n, x-r*0.02, y+r*0.04);
+  } else {
+    ctx.beginPath(); ctx.arc(x+r*0.34,y-r*0.1, r*0.12,0,7); ctx.fillStyle="#e23b4e"; ctx.fill();
+  }
+  // specular highlight
+  ctx.beginPath(); ctx.ellipse(x-r*0.34,y-r*0.4, r*0.26,r*0.18, -0.7,0,7);
+  ctx.fillStyle="rgba(255,255,255,0.75)"; ctx.fill();
+  ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.strokeStyle="rgba(0,0,0,0.22)"; ctx.lineWidth=1; ctx.stroke();
+}
+
+function drawSinking(dt){
+  const s=view.scale;
+  for(let i=sinking.length-1;i>=0;i--){
+    const k=sinking[i]; k.t+=dt*4;
+    const t=Math.min(1,k.t);
+    const cx=k.x+(k.tx-k.x)*t, cy=k.y+(k.ty-k.y)*t;
+    const r=R*s*(1-t*0.85);
+    ctx.save(); ctx.globalAlpha=1-t*0.7;
+    ctx.beginPath(); ctx.arc(tx(cx),ty(cy),r,0,7);
+    ctx.fillStyle = k.n===0? "#f5f5f5" : (k.type==="stripe"? "#e8e8e8" : k.color);
+    ctx.fill(); ctx.restore();
+    if(t>=1) sinking.splice(i,1);
+  }
+}
+
+// tray of potted balls beneath the table (8-ball mode)
+function drawTrays(){
+  if(state.mode!=="8ball") return;
+  const s=view.scale;
+  const potted=balls.filter(b=>b.potted && b.n!==0).map(b=>b.n).sort((a,b)=>a-b);
+  let i=0, y=ty(PH)+(RAIL+16)*s;
+  for(const n of potted){
+    const bx=tx(0)+ i*(R*1.9*s) + R*s; i++;
+    const col = n===8?"#141414": baseColor(n);
+    ctx.beginPath(); ctx.arc(bx, y, R*0.82*s,0,7);
+    ctx.fillStyle=ballType(n)==="stripe"?"#eee":col; ctx.fill();
+    if(ballType(n)==="stripe"){ ctx.save(); ctx.beginPath(); ctx.arc(bx,y,R*0.82*s,0,7); ctx.clip();
+      ctx.fillStyle=col; ctx.fillRect(bx-R*s, y-R*0.32*s, R*2*s, R*0.64*s); ctx.restore(); }
+    ctx.strokeStyle="rgba(0,0,0,0.3)"; ctx.lineWidth=1; ctx.stroke();
+  }
+}
+
+function roundRect(x,y,w,h,r){ ctx.beginPath();
+  ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+function dot(x,y,r){ ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill(); }
+
+/* ------------------------------------------------------------------ */
+/* AIM & SHOOTING                                                      */
+/* ------------------------------------------------------------------ */
+const aim = { active:false, dir:{x:1,y:0}, power:0 };
+const MAX_PULL = 240;
+
+function computeAimPreview(){
+  const cue=cueBall(); if(!cue) return null;
+  const P={x:cue.x,y:cue.y}, D=aim.dir;
+  let bestT=Infinity, ghost=null, objBall=null;
+  for(const b of balls){
+    if(b.potted || b.n===0) continue;
+    const Lx=b.x-P.x, Ly=b.y-P.y;
+    const tca=Lx*D.x+Ly*D.y; if(tca<0) continue;
+    const d2=Lx*Lx+Ly*Ly - tca*tca; const rr=(2*R)*(2*R);
+    if(d2>rr) continue;
+    const thc=Math.sqrt(rr-d2); const t=tca-thc;
+    if(t<0) continue;
+    if(t<bestT){ bestT=t; ghost={x:P.x+D.x*t, y:P.y+D.y*t}; objBall=b; }
+  }
+  let railT=Infinity;
+  if(D.x>0) railT=Math.min(railT,(PW-R-P.x)/D.x);
+  if(D.x<0) railT=Math.min(railT,(R-P.x)/D.x);
+  if(D.y>0) railT=Math.min(railT,(PH-R-P.y)/D.y);
+  if(D.y<0) railT=Math.min(railT,(R-P.y)/D.y);
+  const endT=Math.min(bestT,railT);
+  const end={x:P.x+D.x*endT, y:P.y+D.y*endT};
+  let objDir=null, obj=null;
+  if(ghost && bestT<=railT){
+    obj={x:objBall.x,y:objBall.y};
+    const dx=obj.x-ghost.x, dy=obj.y-ghost.y, dl=Math.hypot(dx,dy)||1;
+    objDir={x:dx/dl,y:dy/dl};
+  }
+  return { start:P, end, ghost:(bestT<=railT?ghost:null), objDir, obj };
+}
+
+function drawAim(){
+  if(state.phase!=="aim" || !isHumanTurn()) return;
+  const cue=cueBall(); if(!cue) return;
+  const pv=computeAimPreview(); if(!pv) return;
+  const s=view.scale;
+  ctx.save();
+  ctx.setLineDash([9,9]); ctx.lineWidth=2;
+  ctx.strokeStyle="rgba(0,229,255,0.85)";
+  ctx.beginPath(); ctx.moveTo(tx(pv.start.x),ty(pv.start.y)); ctx.lineTo(tx(pv.end.x),ty(pv.end.y)); ctx.stroke();
+  ctx.setLineDash([]);
+  if(pv.ghost){
+    ctx.beginPath(); ctx.arc(tx(pv.ghost.x),ty(pv.ghost.y),R*s,0,7);
+    ctx.strokeStyle="rgba(255,255,255,0.8)"; ctx.lineWidth=1.6; ctx.stroke();
+    if(pv.objDir){
+      ctx.strokeStyle="rgba(255,62,165,0.9)"; ctx.setLineDash([6,6]);
+      ctx.beginPath(); ctx.moveTo(tx(pv.obj.x),ty(pv.obj.y));
+      ctx.lineTo(tx(pv.obj.x+pv.objDir.x*64), ty(pv.obj.y+pv.objDir.y*64)); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+  ctx.restore();
+  drawCueStick(cue);
+}
+function drawCueStick(cue){
+  if(aim.power<=0.001 && !aim.active) return;
+  const cue2=cueOf(), s=view.scale;
+  const back={x:-aim.dir.x, y:-aim.dir.y};
+  const gap = 14 + aim.power*70;
+  const len = 320;
+  const bx=cue.x+back.x*gap, by=cue.y+back.y*gap;
+  const ex=bx+back.x*len, ey=by+back.y*len;
+  ctx.save(); ctx.lineCap="round";
+  const grad=ctx.createLinearGradient(tx(bx),ty(by),tx(ex),ty(ey));
+  grad.addColorStop(0, cue2.shaft); grad.addColorStop(0.5, cue2.shaft2); grad.addColorStop(1, cue2.butt);
+  ctx.strokeStyle=grad; ctx.lineWidth=6.5*s;
+  ctx.beginPath(); ctx.moveTo(tx(bx),ty(by)); ctx.lineTo(tx(ex),ty(ey)); ctx.stroke();
+  ctx.strokeStyle=cue2.tip; ctx.lineWidth=6.5*s;
+  ctx.beginPath(); ctx.moveTo(tx(cue.x+back.x*(gap-3)),ty(cue.y+back.y*(gap-3)));
+  ctx.lineTo(tx(bx),ty(by)); ctx.stroke();
+  ctx.restore();
+}
+
+/* spin selector UI (mini cue-ball) */
+const spinCv=document.getElementById("spinCv"); const spinCtx=spinCv.getContext("2d");
+const spin={ x:0, y:0 }; // -1..1, x=side english, y=+follow/-draw
+function drawSpinSelector(){
+  const w=spinCv.width, h=spinCv.height, cx=w/2, cy=h/2, r=w/2-6;
+  spinCtx.clearRect(0,0,w,h);
+  const g=spinCtx.createRadialGradient(cx-r*0.3,cy-r*0.35,r*0.1,cx,cy,r);
+  g.addColorStop(0,"#ffffff"); g.addColorStop(0.6,"#e9edf7"); g.addColorStop(1,"#aeb6c8");
+  spinCtx.beginPath(); spinCtx.arc(cx,cy,r,0,7); spinCtx.fillStyle=g; spinCtx.fill();
+  spinCtx.strokeStyle="rgba(0,0,0,0.15)"; spinCtx.lineWidth=2; spinCtx.stroke();
+  spinCtx.strokeStyle="rgba(0,0,0,0.10)"; spinCtx.lineWidth=1;
+  spinCtx.beginPath(); spinCtx.moveTo(cx-r,cy); spinCtx.lineTo(cx+r,cy);
+  spinCtx.moveTo(cx,cy-r); spinCtx.lineTo(cx,cy+r); spinCtx.stroke();
+  const dx=cx+spin.x*r*0.7, dy=cy - spin.y*r*0.7;
+  spinCtx.beginPath(); spinCtx.arc(dx,dy,9,0,7);
+  spinCtx.fillStyle = (spin.x||spin.y)? "#ff3ea5" : "#3a6ea5";
+  spinCtx.fill();
+  spinCtx.strokeStyle="rgba(0,0,0,0.3)"; spinCtx.lineWidth=1.5; spinCtx.stroke();
+}
+function spinPointer(e){
+  const rect=spinCv.getBoundingClientRect();
+  const px=(e.clientX-rect.left)/rect.width, py=(e.clientY-rect.top)/rect.height;
+  let nx=(px-0.5)*2/0.7, ny=(0.5-py)*2/0.7;
+  const m=Math.hypot(nx,ny); if(m>1){ nx/=m; ny/=m; }
+  spin.x=nx; spin.y=ny; drawSpinSelector();
+}
+spinCv.addEventListener("pointerdown", e=>{ e.preventDefault(); spinCv.setPointerCapture(e.pointerId); spinPointer(e); });
+spinCv.addEventListener("pointermove", e=>{ if(e.buttons) spinPointer(e); });
+
+/* live shot record (reset each strike) */
+let shot = null;
+function newShotRecord(){
+  return { firstHit:null, potted:[], railHit:false, cueScratch:false,
+           spin:{x:spin.x, y:spin.y}, travelDir:{x:1,y:0}, launchSpeed:0,
+           usedSpin:false, breakShot:false };
+}
+function shoot(dir, power){
+  const cue=cueBall(); if(!cue) return;
+  shot = newShotRecord();
+  shot.travelDir={x:dir.x,y:dir.y};
+  shot.breakShot = state.isBreak;
+  const speed = power*MAX_SHOT_SPEED;
+  shot.launchSpeed=speed;
+  cue.vx=dir.x*speed; cue.vy=dir.y*speed;
+  state.phase="sim"; state.isBreak=false;
+  setPower(0);
+  sfx.strike(power);
+}
+
+/* ------------------------------------------------------------------ */
+/* INPUT — aim drag + ball-in-hand placement                           */
+/* ------------------------------------------------------------------ */
+function screenToTable(clientX,clientY){
+  return { x:(clientX-view.ox)/view.scale, y:(clientY-view.oy)/view.scale };
+}
+let pointerDown=false;
+function onDown(e){
+  if(state.phase==="ballinhand"){ pointerDown=true; placeCue(screenToTable(e.clientX,e.clientY)); return; }
+  if(state.phase==="aim" && isHumanTurn()){ pointerDown=true; aim.active=true; updateAim(screenToTable(e.clientX,e.clientY)); }
+}
+function onMove(e){
+  if(!pointerDown) return;
+  const p=screenToTable(e.clientX,e.clientY);
+  if(state.phase==="ballinhand"){ placeCue(p); return; }
+  if(state.phase==="aim" && aim.active) updateAim(p);
+}
+function onUp(){
+  if(!pointerDown) return; pointerDown=false;
+  if(state.phase==="ballinhand"){
+    if(cueValidPlacement()){ state.phase="aim"; hideBanner(); }
+    return;
+  }
+  if(state.phase==="aim" && aim.active){
+    aim.active=false;
+    if(aim.power>0.06) shoot(aim.dir, aim.power);
+    else setPower(0);
+  }
+}
+function updateAim(p){
+  const cue=cueBall(); if(!cue) return;
+  let dx=cue.x-p.x, dy=cue.y-p.y;       // shoot away from finger (slingshot)
+  const pull=Math.hypot(dx,dy);
+  if(pull<1){ setPower(0); return; }
+  aim.dir={x:dx/pull, y:dy/pull};
+  aim.power=Math.min(1, pull/MAX_PULL);
+  setPower(aim.power);
+}
+function placeCue(p){
+  let cue=cueBall();
+  if(!cue){ cue=makeBall(0,p.x,p.y); balls.push(cue); }
+  cue.potted=false;
+  cue.x=Math.max(R,Math.min(PW-R,p.x));
+  cue.y=Math.max(R,Math.min(PH-R,p.y));
+  cue.vx=cue.vy=0;
+}
+function cueValidPlacement(){
+  const cue=cueBall(); if(!cue) return false;
+  for(const b of balls){ if(b===cue||b.potted) continue;
+    if(Math.hypot(b.x-cue.x,b.y-cue.y) < 2*R+0.5) return false; }
+  return true;
+}
+function isHumanTurn(){ return state.mode!=="8ball" || state.turn==="human"; }
+
+canvas.addEventListener("pointerdown", e=>{ e.preventDefault(); onDown(e); });
+canvas.addEventListener("pointermove", e=>{ onMove(e); });
+window.addEventListener("pointerup", onUp);
+canvas.addEventListener("pointercancel", ()=>{ pointerDown=false; aim.active=false; setPower(0); });
+
+/* ------------------------------------------------------------------ */
+/* GAME STATE + RULES                                                  */
+/* ------------------------------------------------------------------ */
+const state = {
+  mode:"menu", phase:"menu", turn:"human",
+  humanGroup:null, aiGroup:null, openTable:true,
+  isBreak:true, score:0, hadFoul:false,
+  timeLeft:0, taScore:0, taPots:0,
+};
+
+function startGame(mode){
+  state.mode=mode; state.turn="human"; state.humanGroup=null; state.aiGroup=null;
+  state.openTable=true; state.isBreak=true; state.score=0; state.hadFoul=false;
+  state.taScore=0; state.taPots=0;
+  spin.x=0; spin.y=0; drawSpinSelector();
+  clearInterval(taInterval); clearTimeout(aiTimer);
+  hideResult(); showGame();
+  if(mode==="8ball"){ rackBalls(); state.phase="aim"; }
+  else if(mode==="practice"){ loadPractice(0); state.phase="aim"; }
+  else if(mode==="timeattack"){ rackBalls(); state.timeLeft=60; state.phase="aim"; taTimer(); }
+  document.getElementById("btnHint").textContent = mode==="8ball"? "⤺ Reset" : (mode==="practice"?"↻ Layout":"⤺ Rerack");
+  updateHUD();
+}
+
+let taInterval=null;
+function taTimer(){
+  clearInterval(taInterval);
+  taInterval=setInterval(()=>{
+    if(state.mode!=="timeattack"||state.phase==="over"){ clearInterval(taInterval); return; }
+    state.timeLeft--; updateHUD();
+    if(state.timeLeft<=0){ clearInterval(taInterval); endTimeAttack(); }
+  },1000);
+}
+
+/* resolve a completed shot (all balls stopped) */
+function resolveShot(){
+  const cue=balls.find(b=>b.n===0);
+  const scratched = cue? cue.potted : true;
+  if(state.mode==="8ball") resolve8Ball(scratched);
+  else if(state.mode==="timeattack") resolveTimeAttack(scratched);
+  else resolvePractice(scratched);
+}
+
+function resolve8Ball(scratched){
+  const potted=shot.potted;
+  const pottedObjects=potted.filter(n=>n!==0);
+  if(pottedObjects.length && !save.achievements.first_pot) unlockAch("first_pot");
+  if(pottedObjects.length>=3) unlockAch("multi");
+  if(shot.breakShot && pottedObjects.length>=3) unlockAch("big_break");
+  if(shot.usedSpin && pottedObjects.length) unlockAch("english");
+  if(shot.breakShot && pottedObjects.length>save.bestBreak){ save.bestBreak=pottedObjects.length; persist(); }
+
+  const shooter=state.turn;
+  const shooterGroup=shooter==="human"?state.humanGroup:state.aiGroup;
+
+  // 8 potted → win / lose
+  if(potted.includes(8)){
+    const legal8 = groupCleared(shooter) && !scratched && shot.firstHit===8;
+    if(legal8){ if(shot.railHit) unlockAch("bank8"); endGame(shooter==="human"); }
+    else endGame(shooter!=="human");
+    return;
+  }
+
+  let foul=false;
+  const firstHit=shot.firstHit;
+  if(firstHit===null) foul=true;
+  if(scratched) foul=true;
+
+  // assign groups on open table (first legally potted object ball)
+  if(state.openTable && !scratched && firstHit!==null && firstHit!==8 && pottedObjects.length>0){
+    const first=pottedObjects.find(n=>n!==8);
+    if(first!=null){
+      const grp=first<8?"solid":"stripe";
+      if(shooter==="human"){ state.humanGroup=grp; state.aiGroup=grp==="solid"?"stripe":"solid"; }
+      else { state.aiGroup=grp; state.humanGroup=grp==="solid"?"stripe":"solid"; }
+      state.openTable=false;
+    }
+  } else if(!state.openTable){
+    if(firstHit!==null && firstHit!==8){
+      const hitGroup=firstHit<8?"solid":"stripe";
+      if(hitGroup!==shooterGroup) foul=true;
+    } else if(firstHit===8 && !groupCleared(shooter)) foul=true;
+  }
+
+  const grpNow=shooter==="human"?state.humanGroup:state.aiGroup;
+  let pottedOwn;
+  if(grpNow) pottedOwn=pottedObjects.some(n=> grpNow==="solid"? n<8 : n>8);
+  else pottedOwn=pottedObjects.length>0;
+
+  if(grpNow && groupCleared(shooter) && shooter==="human") unlockAch("table_run");
+
+  if(foul){ state.hadFoul=true; banner("FOUL","#ff4d6d"); beginTurn(shooter==="human"?"ai":"human", true); }
+  else if(pottedOwn){ banner("NICE POT","#37e0a0"); beginTurn(shooter, false); }
+  else { beginTurn(shooter==="human"?"ai":"human", false); }
+}
+
+function groupCleared(who){
+  const grp=who==="human"?state.humanGroup:state.aiGroup;
+  if(!grp) return false;
+  return !balls.some(b=>!b.potted && b.n!==0 && b.n!==8 && (grp==="solid"? b.n<8 : b.n>8));
+}
+
+function beginTurn(who, ballInHand){
+  state.turn=who; updateHUD();
+  const cue=cueBall();
+  if(ballInHand){
+    if(cue){ cue.potted=false; cue.x=PW*0.25; cue.y=PH/2; cue.vx=cue.vy=0; }
+    else balls.push(makeBall(0, PW*0.25, PH/2));
+    if(who==="human"){ state.phase="ballinhand"; banner("BALL IN HAND","#00e5ff"); }
+    else { aiPlaceCue(); state.phase="ai"; scheduleAI(); }
+  } else {
+    if(!cue || cue.potted){ if(cue){ cue.potted=false; cue.x=PW*0.25; cue.y=PH/2; cue.vx=cue.vy=0; }
+      else balls.push(makeBall(0,PW*0.25,PH/2)); }
+    if(who==="human") state.phase="aim";
+    else { state.phase="ai"; scheduleAI(); }
+  }
+}
+
+function resolvePractice(scratched){
+  const potted=shot.potted.filter(n=>n!==0);
+  if(potted.length && !save.achievements.first_pot) unlockAch("first_pot");
+  if(potted.length>=3) unlockAch("multi");
+  if(shot.usedSpin && potted.length) unlockAch("english");
+  state.score+=potted.length;
+  if(scratched){ const c=cueBall(); c.potted=false; c.x=PW*0.25; c.y=PH/2; c.vx=c.vy=0; }
+  state.phase="aim"; updateHUD();
+}
+
+function resolveTimeAttack(scratched){
+  const potted=shot.potted.filter(n=>n!==0);
+  if(potted.length && !save.achievements.first_pot) unlockAch("first_pot");
+  state.taPots+=potted.length;
+  state.taScore+=potted.length*10;
+  if(potted.length>=2) state.taScore+=potted.length*5; // combo bonus
+  if(scratched){ state.taScore=Math.max(0,state.taScore-5);
+    const c=cueBall(); c.potted=false; c.x=PW*0.25; c.y=PH/2; c.vx=c.vy=0; banner("SCRATCH −5","#ff4d6d"); }
+  if(!balls.some(b=>!b.potted && b.n!==0)){ const cx=cueBall(); rackBalls(false); if(cx) balls.push(cx); banner("RE-RACK!","#00e5ff"); }
+  state.phase="aim"; updateHUD();
+}
+
+/* ------------------------------------------------------------------ */
+/* AI OPPONENT (tunable difficulty)                                    */
+/* ------------------------------------------------------------------ */
+const AI_ERROR = 0.055;  // aim error (radians). lower = stronger. tunable.
+let aiTimer=null;
+function scheduleAI(){ clearTimeout(aiTimer); aiTimer=setTimeout(aiPlay, 850); }
+function aiPlaceCue(){ const c=cueBall(); if(c){ c.x=PW*0.22; c.y=PH/2; c.vx=c.vy=0; } }
+function aiPlay(){
+  if(state.phase!=="ai") return;
+  const cue=cueBall(); if(!cue){ beginTurn("human",false); return; }
+  const grp=state.aiGroup;
+  let targets=balls.filter(b=>!b.potted && b.n!==0);
+  if(grp){
+    targets=targets.filter(b=> grp==="solid"? b.n<8 : b.n>8);
+    if(groupCleared("ai")) targets=balls.filter(b=>b.n===8 && !b.potted);
+  } else targets=targets.filter(b=>b.n!==8);
+  if(!targets.length) targets=balls.filter(b=>b.n===8 && !b.potted);
+
+  let best=null;
+  for(const t of targets)
+    for(const p of POCKETS){
+      const e=evalAIShot(cue,t,p);
+      if(e && (!best || e.score>best.score)) best=e;
+    }
+
+  let dir, power;
+  if(best){
+    const ang=Math.atan2(best.dir.y,best.dir.x)+(Math.random()-0.5)*2*AI_ERROR;
+    dir={x:Math.cos(ang),y:Math.sin(ang)};
+    power=Math.min(1, 0.42 + best.dist/1400 + Math.random()*0.12);
+  } else {
+    const t=targets[0];
+    const dx=t.x-cue.x,dy=t.y-cue.y,dl=Math.hypot(dx,dy)||1;
+    dir={x:dx/dl,y:dy/dl}; power=0.4;
+  }
+  spin.x=0; spin.y=0;
+  shoot(dir, power);
+}
+function evalAIShot(cue,target,pocket){
+  const dpx=pocket.x-target.x, dpy=pocket.y-target.y, dp=Math.hypot(dpx,dpy)||1;
+  const ux=dpx/dp, uy=dpy/dp;
+  const ghostX=target.x-ux*2*R, ghostY=target.y-uy*2*R;
+  const dcx=ghostX-cue.x, dcy=ghostY-cue.y, dc=Math.hypot(dcx,dcy)||1;
+  const dir={x:dcx/dc,y:dcy/dc};
+  const cut=dir.x*ux+dir.y*uy;
+  if(cut<0.2) return null;
+  if(pathBlocked(cue.x,cue.y,ghostX,ghostY,[cue,target])) return null;
+  if(pathBlocked(target.x,target.y,pocket.x,pocket.y,[target])) return null;
+  const dist=dc+dp;
+  return { dir, score:cut*100 - dist*0.02, dist };
+}
+function pathBlocked(x1,y1,x2,y2,ignore){
+  const dx=x2-x1, dy=y2-y1, len=Math.hypot(dx,dy)||1, ux=dx/len, uy=dy/len;
+  for(const b of balls){
+    if(b.potted||ignore.includes(b)) continue;
+    const t=(b.x-x1)*ux+(b.y-y1)*uy;
+    if(t<0||t>len) continue;
+    const px=x1+ux*t, py=y1+uy*t;
+    if(Math.hypot(b.x-px,b.y-py) < 2*R+1) return true;
+  }
+  return false;
+}
+
+/* ------------------------------------------------------------------ */
+/* PRACTICE / TRICK-SHOT PRESETS                                       */
+/* ------------------------------------------------------------------ */
+const PRESETS = [
+  { name:"Free Rack", setup(){ rackBalls(); } },
+  { name:"The Line", setup(){ balls=[]; sinking=[];
+      for(let i=0;i<6;i++) balls.push(makeBall(i+1, PW*0.5, PH*0.16+i*(PH*0.135)));
+      balls.push(makeBall(0, PW*0.16, PH*0.5)); } },
+  { name:"Corner Cluster", setup(){ balls=[]; sinking=[];
+      let n=1; for(let a=0;a<3;a++)for(let b=0;b<2;b++) balls.push(makeBall(n++, PW*0.78+a*2.2*R, PH*0.26+b*2.2*R));
+      balls.push(makeBall(0, PW*0.25, PH*0.7)); } },
+  { name:"Bank Trainer", setup(){ balls=[]; sinking=[];
+      balls.push(makeBall(8, PW*0.5, PH*0.3));
+      balls.push(makeBall(3, PW*0.35, PH*0.6));
+      balls.push(makeBall(11, PW*0.65, PH*0.6));
+      balls.push(makeBall(0, PW*0.5, PH*0.82)); } },
+];
+let practiceIdx=0;
+function loadPractice(i){ practiceIdx=((i%PRESETS.length)+PRESETS.length)%PRESETS.length; PRESETS[practiceIdx].setup();
+  if(!balls.find(b=>b.n===0)) balls.push(makeBall(0,PW*0.25,PH*0.5)); }
+
+/* ------------------------------------------------------------------ */
+/* END GAME                                                            */
+/* ------------------------------------------------------------------ */
+function endGame(humanWon){
+  state.phase="over";
+  save.gamesPlayed++;
+  if(humanWon){
+    save.wins++; save.winStreak++;
+    if(save.winStreak>save.bestStreak) save.bestStreak=save.winStreak;
+    if(save.winStreak>=5) unlockAch("streak5");
+    if(!state.hadFoul) unlockAch("clean_win");
+  } else save.winStreak=0;
+  persist();
+  const xp = humanWon? 120 : 30;
+  showResult(humanWon?"YOU WIN!":"YOU LOSE",
+    humanWon?"Well played — the table is yours.":"The computer cleared up. Rematch?", xp);
+  addXP(xp, humanWon?"Victory":"Game played");
+  refreshMenuStats();
+}
+function endTimeAttack(){
+  state.phase="over";
+  if(state.taScore>=100) unlockAch("ta100");
+  if(state.taScore>save.bestTimeAttack){ save.bestTimeAttack=state.taScore; persist(); }
+  const xp=Math.round(state.taScore*0.6)+20;
+  showResult("TIME!", `You scored ${state.taScore} — ${state.taPots} balls potted.`, xp);
+  addXP(xp,"Time Attack");
+}
+
+/* ------------------------------------------------------------------ */
+/* AUDIO — tiny WebAudio SFX (no files)                                */
+/* ------------------------------------------------------------------ */
+const sfx=(()=>{
+  let ctxA=null;
+  function ac(){ if(!ctxA){ const A=window.AudioContext||window.webkitAudioContext; if(A) ctxA=new A(); } return ctxA; }
+  function tone(f,d,type,vol,slide){ const c=ac(); if(!c) return;
+    const t=c.currentTime,o=c.createOscillator(),g=c.createGain();
+    o.type=type||"sine"; o.frequency.setValueAtTime(f,t);
+    if(slide) o.frequency.exponentialRampToValueAtTime(Math.max(1,slide),t+d);
+    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol||0.2,t+0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+d); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t+d+0.02); }
+  function noise(d,vol,f){ const c=ac(); if(!c) return; const n=Math.floor(c.sampleRate*d);
+    const buf=c.createBuffer(1,n,c.sampleRate),dd=buf.getChannelData(0);
+    for(let i=0;i<n;i++) dd[i]=(Math.random()*2-1)*(1-i/n);
+    const s=c.createBufferSource(); s.buffer=buf; const bp=c.createBiquadFilter(); bp.type="bandpass"; bp.frequency.value=f||1200;
+    const g=c.createGain(); g.gain.value=vol||0.2; s.connect(bp); bp.connect(g); g.connect(c.destination); s.start(); }
+  return {
+    resume(){ const c=ac(); if(c&&c.state==="suspended") c.resume(); },
+    strike(p){ tone(180,0.09,"triangle",0.16+p*0.2,90); noise(0.05,0.12,1600); },
+    click(v){ tone(420+v*500,0.05,"sine",0.05+v*0.12,300); },
+    rail(){ tone(150,0.08,"sine",0.1,80); },
+    pocket(){ tone(320,0.12,"sine",0.18,120); tone(150,0.16,"sine",0.12,80); noise(0.08,0.09,600); },
   };
+})();
 
-  const LANE_X = (i)=> (i-(CFG.LANES-1)/2)*CFG.LANE_WIDTH; // x-center of lane index
+/* ------------------------------------------------------------------ */
+/* HUD / UI                                                            */
+/* ------------------------------------------------------------------ */
+const powerFill=document.getElementById("powerFill");
+function setPower(p){ powerFill.style.width=Math.round(p*100)+"%"; }
+const bannerEl=document.getElementById("banner");
+function banner(text,color){ bannerEl.textContent=text; bannerEl.style.color=color||"#fff";
+  bannerEl.classList.remove("show"); void bannerEl.offsetWidth; bannerEl.classList.add("show"); }
+function hideBanner(){ bannerEl.classList.remove("show"); }
 
-  /* ------------------------------------------------------------------ */
-  /* AUDIO — WebAudio synthesised SFX, no external files.                */
-  /* ------------------------------------------------------------------ */
-  const Audio = (()=>{
-    let ctx=null, master=null, muted=false;
-    function init(){
-      if(ctx) return;
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if(!AC) return;
-      ctx = new AC();
-      master = ctx.createGain(); master.gain.value = 0.5; master.connect(ctx.destination);
-    }
-    function resume(){ if(ctx && ctx.state==="suspended") ctx.resume(); }
-    // basic tone with ADSR-ish envelope
-    function tone(freq, dur, type, vol, slideTo, delay){
-      if(!ctx||muted) return;
-      const t0 = ctx.currentTime + (delay||0);
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.type = type||"sine";
-      o.frequency.setValueAtTime(freq, t0);
-      if(slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(1,slideTo), t0+dur);
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(vol||0.3, t0+0.012);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0+dur);
-      o.connect(g); g.connect(master);
-      o.start(t0); o.stop(t0+dur+0.02);
-    }
-    function noise(dur, vol, filterFreq){
-      if(!ctx||muted) return;
-      const t0 = ctx.currentTime;
-      const n = Math.floor(ctx.sampleRate*dur);
-      const buf = ctx.createBuffer(1,n,ctx.sampleRate);
-      const d = buf.getChannelData(0);
-      for(let i=0;i<n;i++) d[i]=(Math.random()*2-1)*(1-i/n);
-      const src = ctx.createBufferSource(); src.buffer=buf;
-      const f = ctx.createBiquadFilter(); f.type="bandpass"; f.frequency.value=filterFreq||900; f.Q.value=0.9;
-      const g = ctx.createGain(); g.gain.value = vol||0.3;
-      src.connect(f); f.connect(g); g.connect(master);
-      src.start(t0);
-    }
-    return {
-      init, resume,
-      blip(pitch){ init(); tone(660+ (pitch||0), 0.12, "triangle", 0.28, 1200); tone(990,0.10,"sine",0.18,1600,0.02); },
-      whoosh(){ init(); noise(0.35, 0.22, 1400); tone(300,0.3,"sawtooth",0.14,900); },
-      good(){ init(); tone(520,0.14,"square",0.22,780); tone(780,0.16,"square",0.2,1040,0.08); },
-      bad(){ init(); tone(320,0.22,"square",0.24,150); noise(0.18,0.16,500); },
-      thud(){ init(); tone(140,0.28,"sawtooth",0.32,60); noise(0.22,0.28,260); },
-      finish(){ init();
-        const seq=[523,659,784,1046,1319];
-        seq.forEach((f,i)=> tone(f,0.5,"triangle",0.3,null,i*0.11));
-        seq.forEach((f,i)=> tone(f*2,0.5,"sine",0.14,null,i*0.11+0.02));
-        noise(0.5,0.12,1800);
-      },
-      ui(){ init(); tone(880,0.08,"triangle",0.2,1320); },
-      setMuted(m){ muted=m; },
-    };
-  })();
-
-  /* ------------------------------------------------------------------ */
-  /* SCENE SETUP                                                          */
-  /* ------------------------------------------------------------------ */
-  const app = document.getElementById("app");
-  const renderer = new THREE.WebGLRenderer({ antialias:true, powerPreference:"high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.outputEncoding = THREE.sRGBEncoding;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.0;
-  app.appendChild(renderer.domElement);
-
-  const scene = new THREE.Scene();
-  // vertical gradient sky (canvas texture) — richer than a flat color, cheap on mobile
-  (function(){
-    const cv=document.createElement("canvas"); cv.width=8; cv.height=256;
-    const g=cv.getContext("2d"); const grd=g.createLinearGradient(0,0,0,256);
-    grd.addColorStop(0.00,"#0a0e2a"); grd.addColorStop(0.42,"#232e66");
-    grd.addColorStop(0.72,"#3d4fa6"); grd.addColorStop(1.00,"#8fa6e6");
-    g.fillStyle=grd; g.fillRect(0,0,8,256);
-    const tex=new THREE.CanvasTexture(cv); tex.encoding=THREE.sRGBEncoding; scene.background=tex;
-  })();
-  scene.fog = new THREE.Fog(0x2c3a78, 48, CFG.SPAWN_AHEAD*0.95);
-
-  const camera = new THREE.PerspectiveCamera(62, window.innerWidth/window.innerHeight, 0.1, 500);
-  const CAM_BASE = new THREE.Vector3(0, 6.2, 9.5);
-  camera.position.copy(CAM_BASE);
-  camera.lookAt(0, 1.6, -14);
-
-  // lights: hemisphere sky/ground + soft ambient fill + warm key (shadows) + cool fill + rim
-  const hemi = new THREE.HemisphereLight(0xcfe0ff, 0x2a2350, 0.55); scene.add(hemi);
-  const ambient = new THREE.AmbientLight(0xffffff, 0.16); scene.add(ambient);
-  const sun = new THREE.DirectionalLight(0xfff2dd, 1.5);   // key light
-  sun.position.set(-9, 22, 8);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(1024,1024);
-  sun.shadow.camera.near=1; sun.shadow.camera.far=80;
-  sun.shadow.camera.left=-16; sun.shadow.camera.right=16;
-  sun.shadow.camera.top=20; sun.shadow.camera.bottom=-30;
-  sun.shadow.bias=-0.0005; sun.shadow.radius=4; // soft edges
-  scene.add(sun); scene.add(sun.target);
-  const fill = new THREE.DirectionalLight(0x88aaff, 0.38); fill.position.set(9,7,10); scene.add(fill);
-  const rim  = new THREE.DirectionalLight(0x66ffe0, 0.4);  rim.position.set(6,9,-12); scene.add(rim);
-
-  // shared geometries / helpers
-  const box = (w,h,d)=> new THREE.BoxGeometry(w,h,d);
-  // PBR by default: sensible roughness/metalness; callers can still pass emissive etc.
-  const mat = (color,opts)=> new THREE.MeshStandardMaterial(Object.assign({color:color,roughness:0.85,metalness:0.0},opts||{}));
-
-  /* ------------------------------------------------------------------ */
-  /* WORLD — track segments + side scenery (object pooled)               */
-  /* ------------------------------------------------------------------ */
-  const TRACK_WIDTH = CFG.LANES*CFG.LANE_WIDTH + 1.4;
-  const world = new THREE.Group(); scene.add(world);
-
-  // ground plane far & wide
-  const ground = new THREE.Mesh(box(200,1,2000), mat(CFG.PALETTE.ground));
-  ground.position.set(0,-0.6,-800); ground.receiveShadow=true;
-  scene.add(ground);
-
-  // Track segments pool
-  const trackSegs = [];
-  const laneMatCache = mat(CFG.PALETTE.lane);
-  function buildSegment(){
-    const g = new THREE.Group();
-    const road = new THREE.Mesh(box(TRACK_WIDTH, 0.5, CFG.SEG_LEN), mat(CFG.PALETTE.track));
-    road.receiveShadow=true; g.add(road);
-    // lane divider stripes
-    for(let i=1;i<CFG.LANES;i++){
-      const x = LANE_X(i)-CFG.LANE_WIDTH/2;
-      const stripe = new THREE.Mesh(box(0.12,0.02,CFG.SEG_LEN*0.9), mat(CFG.PALETTE.lane,{emissive:CFG.PALETTE.lane, emissiveIntensity:0.4}));
-      stripe.position.set(x,0.27,0); g.add(stripe);
-    }
-    // glowing edges
-    for(const s of [-1,1]){
-      const edge = new THREE.Mesh(box(0.35,0.5,CFG.SEG_LEN),
-        mat(CFG.PALETTE.trackEdge,{emissive:CFG.PALETTE.trackEdge, emissiveIntensity:0.5}));
-      edge.position.set(s*(TRACK_WIDTH/2+0.1),0.15,0); g.add(edge);
-      // side pylons for depth motion
-      for(let k=0;k<3;k++){
-        const p = new THREE.Mesh(box(0.5,2.2,0.5), mat(0x2a2f66,{emissive:CFG.PALETTE.trackEdge, emissiveIntensity:0.25}));
-        p.position.set(s*(TRACK_WIDTH/2+2.2), 1.0, -CFG.SEG_LEN/2 + (k+0.5)*(CFG.SEG_LEN/3));
-        p.castShadow=false; g.add(p);
-      }
-    }
-    world.add(g);
-    return g;
+function updateHUD(){
+  const who=document.getElementById("turnWho"), grp=document.getElementById("turnGrp");
+  const big=document.getElementById("rightBig"), lab=document.getElementById("rightLab");
+  if(state.mode==="8ball"){
+    who.textContent = state.turn==="human"? "Your Turn":"Computer";
+    who.style.color = state.turn==="human"? "#00e5ff":"#ff3ea5";
+    if(state.openTable) grp.innerHTML="Open table";
+    else { const g=state.humanGroup;
+      grp.innerHTML = "You: <b class='"+g+"'>"+(g==="solid"?"SOLIDS":"STRIPES")+"</b>"; }
+    big.textContent=balls.filter(b=>!b.potted&&b.n!==0&&b.n!==8).length; lab.textContent="Balls Left";
+    big.style.color="#00e5ff";
+  } else if(state.mode==="timeattack"){
+    who.textContent="Time Attack"; who.style.color="#00e5ff";
+    grp.textContent=state.taScore+" pts · "+state.taPots+" balls";
+    big.textContent=state.timeLeft; lab.textContent="Seconds";
+    big.style.color = state.timeLeft<=10? "#ff4d6d":"#00e5ff";
+  } else {
+    who.textContent="Practice"; who.style.color="#9b5cff";
+    grp.textContent=PRESETS[practiceIdx].name;
+    big.textContent=state.score; lab.textContent="Potted"; big.style.color="#9b5cff";
   }
-  for(let i=0;i<CFG.SEG_COUNT;i++){
-    const s = buildSegment();
-    s.position.z = -i*CFG.SEG_LEN + CFG.SEG_LEN; // start a bit ahead
-    trackSegs.push(s);
+}
+
+function toast(icon,title,sub){
+  const el=document.createElement("div"); el.className="toast";
+  el.innerHTML=`<div class="ti">${icon}</div><div><b>${title}</b>${sub?`<span>${sub}</span>`:""}</div>`;
+  document.getElementById("toasts").appendChild(el);
+  setTimeout(()=>{ el.style.transition="opacity .4s, transform .4s"; el.style.opacity="0"; el.style.transform="translateY(-10px)";
+    setTimeout(()=>el.remove(),400); }, 2600);
+}
+
+function showResult(title,sub,xp){
+  document.getElementById("resTitle").textContent=title;
+  document.getElementById("resSub").textContent=sub;
+  document.getElementById("resXp").textContent="+"+xp+" XP";
+  document.getElementById("result").classList.add("show");
+}
+function hideResult(){ document.getElementById("result").classList.remove("show"); }
+
+function show(id){
+  ["menuScreen","achScreen","customScreen"].forEach(s=>document.getElementById(s).classList.add("hidden"));
+  document.getElementById("gameScreen").classList.add("hidden");
+  if(id==="game") document.getElementById("gameScreen").classList.remove("hidden");
+  else document.getElementById(id).classList.remove("hidden");
+}
+function showGame(){ show("game"); }
+function toMenu(){
+  state.mode="menu"; state.phase="menu"; clearInterval(taInterval); clearTimeout(aiTimer);
+  hideResult(); refreshMenuStats(); show("menuScreen");
+}
+
+function refreshMenuStats(){
+  const li=levelInfo(save.xp);
+  document.getElementById("mLvl").textContent=li.level;
+  document.getElementById("mLvl2").textContent=li.level;
+  document.getElementById("mXptxt").textContent=li.cur+" / "+li.need+" XP";
+  document.getElementById("mXpfill").style.width=Math.round(li.cur/li.need*100)+"%";
+  document.getElementById("sGames").textContent=save.gamesPlayed;
+  document.getElementById("sWin").textContent=(save.gamesPlayed? Math.round(save.wins/save.gamesPlayed*100):0)+"%";
+  document.getElementById("sBreak").textContent=save.bestBreak;
+}
+
+function renderAch(){
+  const list=document.getElementById("achList"); list.innerHTML=""; let done=0;
+  for(const a of ACHIEVEMENTS){
+    const has=!!save.achievements[a.id]; if(has) done++;
+    const el=document.createElement("div");
+    el.className="ach "+(has?"done":"locked");
+    el.innerHTML=`<div class="ai">${has?a.icon:"🔒"}</div><div class="at"><b>${a.name}</b><span>${a.desc}</span></div>`;
+    list.appendChild(el);
   }
-  const TRACK_TOTAL = CFG.SEG_LEN*CFG.SEG_COUNT;
+  document.getElementById("achCount").textContent=done+" / "+ACHIEVEMENTS.length+" unlocked";
+}
 
-  /* ------------------------------------------------------------------ */
-  /* CHARACTER — low-poly runner + transformation                        */
-  /* ------------------------------------------------------------------ */
-  const hero = new THREE.Group();
-  hero.position.set(0,0,0);
-  scene.add(hero);
-
-  const heroInner = new THREE.Group(); hero.add(heroInner); // whole-body lean / bob / celebrate
-
-  /* ---- Character materials (PBR, colors from CFG.CHAR) ---- */
-  const CC = CFG.CHAR;
-  const pbr = (color,rough,metal,extra)=> new THREE.MeshStandardMaterial(
-    Object.assign({color:color, roughness:rough==null?0.75:rough, metalness:metal==null?0.0:metal}, extra||{}));
-  const skinMat   = pbr(CC.skin, 0.85, 0.0);
-  const hairMat   = pbr(CC.hair, 0.7,  0.0);
-  const tankMat   = pbr(CC.tank, 0.55, 0.0, {emissive:CC.glow, emissiveIntensity:0.0}); // glow ramps at top tier
-  const shortMat  = pbr(CC.shorts,0.6, 0.0);
-  const shoeMat   = pbr(CC.shoe, 0.45, 0.1);
-  const shoeToeMat= pbr(CC.shoeToe,0.5, 0.0);
-  const eyeMat    = pbr(CC.eye,  0.35, 0.0);
-  const cheekMat  = pbr(0xff9a8a,0.85, 0.0);
-  const shineMat  = pbr(0xffffff,0.3,  0.0);
-  const SPH = (r)=> new THREE.SphereGeometry(r,18,14); // rounded, friendly forms
-
-  /* ---- STYLIZED HUMAN: one grouped hierarchy so limbs animate & parts scale independently ----
-     Layout:  heroInner
-                ├─ legL / legR : hipPivot → (upperLeg+shorts) → knee → (lowerLeg + sneaker)
-                └─ upper (posture pivot, tilts for slump vs upright)
-                     ├─ pelvis, torso(tank), shoulders, belly, neck
-                     ├─ head : skull, hair, eyes+shine, cheeks, smile
-                     └─ armL / armR : shoulder → upperArm → elbow → (lowerArm + hand)          */
-  const char = { limbMeshes:[], shoulders:[], hips:[] };
-  (function buildCharacter(){
-    // ---- LEGS (lower body; independent of upper-body posture) ----
-    function buildLeg(side){
-      const hipPivot = new THREE.Group(); hipPivot.position.set(0.24*side, 1.0, 0); heroInner.add(hipPivot);
-      const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.15,0.6,10), skinMat);
-      upper.position.y=-0.32; upper.castShadow=true; hipPivot.add(upper);
-      const short = new THREE.Mesh(new THREE.CylinderGeometry(0.23,0.19,0.42,10), shortMat);
-      short.position.y=-0.14; short.castShadow=true; hipPivot.add(short);
-      const knee = new THREE.Group(); knee.position.y=-0.62; hipPivot.add(knee);
-      const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.14,0.12,0.55,10), skinMat);
-      lower.position.y=-0.28; lower.castShadow=true; knee.add(lower);
-      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.26,0.18,0.5), shoeMat);
-      shoe.position.set(0,-0.6,0.1); shoe.castShadow=true; knee.add(shoe);
-      const toe = new THREE.Mesh(new THREE.BoxGeometry(0.24,0.12,0.16), shoeToeMat);
-      toe.position.set(0,-0.63,0.34); knee.add(toe);
-      char.limbMeshes.push(upper,lower); char.hips.push(hipPivot);
-      return { hipPivot, knee };
-    }
-    char.legL = buildLeg(-1); char.legR = buildLeg(1);
-
-    // ---- UPPER BODY (posture pivot) ----
-    const upper = new THREE.Group(); upper.position.set(0,1.0,0); heroInner.add(upper); char.upper = upper;
-
-    const pelvis = new THREE.Mesh(SPH(0.36), shortMat);
-    pelvis.scale.set(1.0,0.6,0.82); pelvis.position.y=0.08; pelvis.castShadow=true; upper.add(pelvis);
-
-    const torso = new THREE.Mesh(SPH(0.5), tankMat);
-    torso.scale.set(0.95,1.05,0.72); torso.position.y=0.6; torso.castShadow=true; upper.add(torso); char.torso = torso;
-    for(const s of [-1,1]){ const sh=new THREE.Mesh(SPH(0.17), tankMat); sh.position.set(0.32*s,0.92,0); sh.castShadow=true; upper.add(sh); }
-
-    const belly = new THREE.Mesh(SPH(0.34), tankMat);
-    belly.position.set(0,0.48,0.24); belly.castShadow=true; upper.add(belly); char.belly = belly;
-
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.13,0.15,0.16,8), skinMat); neck.position.y=1.06; upper.add(neck);
-
-    // ---- HEAD (oversized / chibi) ----
-    const head = new THREE.Group(); head.position.y=1.48; upper.add(head); char.head = head;
-    const skull = new THREE.Mesh(SPH(0.52), skinMat); skull.scale.set(1,1.02,0.98); skull.castShadow=true; head.add(skull);
-    const hair = new THREE.Mesh(SPH(0.55), hairMat); hair.scale.set(1.02,0.86,1.02); hair.position.set(0,0.16,-0.02); head.add(hair);
-    for(const s of [-1,1]){
-      const eye = new THREE.Mesh(SPH(0.075), eyeMat); eye.scale.set(1,1.3,0.6); eye.position.set(0.19*s,0.03,0.47); head.add(eye);
-      const shine = new THREE.Mesh(SPH(0.03), shineMat); shine.position.set(0.19*s+0.03,0.07,0.5); head.add(shine);
-      const ch = new THREE.Mesh(SPH(0.07), cheekMat); ch.scale.set(1,0.7,0.4); ch.position.set(0.29*s,-0.13,0.44); head.add(ch);
-    }
-    const smile = new THREE.Mesh(new THREE.TorusGeometry(0.15,0.028,8,16,Math.PI), eyeMat);
-    smile.rotation.z=Math.PI; smile.position.set(0,-0.12,0.46); head.add(smile);
-
-    // ---- ARMS ----
-    function buildArm(side){
-      const shoulder = new THREE.Group(); shoulder.position.set(0.42*side,0.9,0); upper.add(shoulder);
-      const up = new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.11,0.5,10), skinMat);
-      up.position.y=-0.25; up.castShadow=true; shoulder.add(up);
-      const elbow = new THREE.Group(); elbow.position.y=-0.5; shoulder.add(elbow);
-      const low = new THREE.Mesh(new THREE.CylinderGeometry(0.10,0.095,0.45,10), skinMat);
-      low.position.y=-0.22; low.castShadow=true; elbow.add(low);
-      const hand = new THREE.Mesh(SPH(0.13), skinMat); hand.position.y=-0.5; hand.castShadow=true; elbow.add(hand);
-      char.limbMeshes.push(up,low); char.shoulders.push(shoulder);
-      return { shoulder, elbow };
-    }
-    char.armL = buildArm(-1); char.armR = buildArm(1);
-  })();
-
-  // ---- top-tier payoff: additive aura shell + little crown + (trail handled elsewhere) ----
-  const auraMat = new THREE.MeshBasicMaterial({ color:CC.glow, transparent:true, opacity:0.0, blending:THREE.AdditiveBlending, depthWrite:false });
-  const aura = new THREE.Mesh(new THREE.IcosahedronGeometry(1.3,1), auraMat);
-  aura.position.y=1.9; aura.visible=false; heroInner.add(aura);
-  const crown = new THREE.Group(); crown.position.y=3.15; crown.visible=false; heroInner.add(crown);
-  (function buildCrown(){
-    const cm = new THREE.MeshStandardMaterial({color:0xffe680, emissive:0xffb300, emissiveIntensity:0.9, roughness:0.3, metalness:0.6});
-    for(let i=0;i<5;i++){ const spike=new THREE.Mesh(new THREE.ConeGeometry(0.1,0.3,4),cm); const a=i/5*Math.PI*2; spike.position.set(Math.cos(a)*0.3,0.14,Math.sin(a)*0.3); crown.add(spike); }
-    crown.add(new THREE.Mesh(new THREE.CylinderGeometry(0.32,0.32,0.14,12,1,true),cm));
-    const star=new THREE.Mesh(new THREE.OctahedronGeometry(0.16,0), new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xffe680,emissiveIntensity:1.0}));
-    star.position.y=0.4; crown.add(star);
-  })();
-
-  let currentTier = 0;
-  function applyTier(t){
-    const T = CFG.TIERS[t];
-    tankMat.emissiveIntensity = T.glow*0.28; // outfit glows subtly at higher fitness tiers
-    aura.visible = T.aura; crown.visible = T.crown;
+function renderCustom(){
+  const li=levelInfo(save.xp).level;
+  const fg=document.getElementById("feltGrid"); fg.innerHTML="";
+  for(const f of FELTS){
+    const unlocked=li>=f.lvl;
+    const el=document.createElement("div");
+    el.className="swatch"+(save.felt===f.id?" sel":"")+(unlocked?"":" lock");
+    el.innerHTML=`<div class="prev" style="background:linear-gradient(135deg,${f.cloth},${f.cloth2})"></div>
+      <div class="nm">${f.name}</div>${unlocked?"":`<div class="lk">🔒<small>LVL ${f.lvl}</small></div>`}`;
+    if(unlocked) el.onclick=()=>{ save.felt=f.id; persist(); feltPatternKey=""; renderCustom(); };
+    fg.appendChild(el);
   }
-
-  // ---- BODY-PROPORTION MORPH (called every frame with the smoothed fitness fraction) ----
-  const _M = CFG.BODY_MORPH;
-  const _lm=(a,b,t)=>({belly:THREE.MathUtils.lerp(a.belly,b.belly,t), limb:THREE.MathUtils.lerp(a.limb,b.limb,t),
-                       width:THREE.MathUtils.lerp(a.width,b.width,t), posture:THREE.MathUtils.lerp(a.posture,b.posture,t)});
-  function applyMorph(f){
-    f=THREE.MathUtils.clamp(f,0,1);
-    const m = f<0.5 ? _lm(_M.UNFIT,_M.GETTING_THERE,f/0.5) : _lm(_M.GETTING_THERE,_M.FIT,(f-0.5)/0.5);
-    char.belly.scale.setScalar(m.belly); char.belly.visible = m.belly>0.1;
-    char.torso.scale.set(0.95*m.width, 1.05, 0.72*Math.max(0.85,m.width*0.9));
-    for(const L of char.limbMeshes){ L.scale.x=m.limb; L.scale.z=m.limb; }
-    const sp=(m.width-1)*0.18;
-    char.hips[0].position.x=-0.24-sp;      char.hips[1].position.x=0.24+sp;
-    char.shoulders[0].position.x=-0.42-sp*1.3; char.shoulders[1].position.x=0.42+sp*1.3;
-    char.upper.rotation.x = m.posture; // slump (unfit) → upright (fit)
+  const cg=document.getElementById("cueGrid"); cg.innerHTML="";
+  for(const c of CUES){
+    const unlocked=li>=c.lvl;
+    const el=document.createElement("div");
+    el.className="swatch"+(save.cue===c.id?" sel":"")+(unlocked?"":" lock");
+    el.innerHTML=`<div class="prev" style="background:linear-gradient(90deg,${c.butt},${c.shaft2} 60%,${c.shaft});position:relative">
+        <div style="position:absolute;right:6px;top:50%;transform:translateY(-50%);width:10px;height:10px;border-radius:50%;background:${c.tip}"></div></div>
+      <div class="nm">${c.name}</div>${unlocked?"":`<div class="lk">🔒<small>LVL ${c.lvl}</small></div>`}`;
+    if(unlocked) el.onclick=()=>{ save.cue=c.id; persist(); renderCustom(); };
+    cg.appendChild(el);
   }
-  applyTier(0); applyMorph(0);
+}
 
-  /* ------------------------------------------------------------------ */
-  /* GENERIC OBJECT POOL                                                  */
-  /* ------------------------------------------------------------------ */
-  function Pool(factory){
-    const free=[], active=[];
-    return {
-      active,
-      get(){ const o = free.pop() || factory(); o.visible=true; active.push(o); return o; },
-      release(o){ o.visible=false; const i=active.indexOf(o); if(i>=0) active.splice(i,1); free.push(o); },
-      releaseAll(){ while(active.length) this.release(active[0]); },
-    };
+/* button wiring */
+document.querySelectorAll(".modebtn").forEach(b=>b.addEventListener("click",()=>{ sfx.resume(); startGame(b.dataset.mode); }));
+document.getElementById("btnAch").onclick=()=>{ renderAch(); show("achScreen"); };
+document.getElementById("btnCustom").onclick=()=>{ renderCustom(); show("customScreen"); };
+document.querySelectorAll("[data-back]").forEach(b=>b.onclick=()=>{ refreshMenuStats(); show("menuScreen"); });
+document.getElementById("btnMenu2").onclick=toMenu;
+document.getElementById("btnToMenu").onclick=toMenu;
+document.getElementById("btnReplay").onclick=()=>{ startGame(state.mode); };
+document.getElementById("btnHint").onclick=()=>{
+  if(state.phase==="sim"||state.phase==="ai") return;
+  if(state.mode==="8ball") startGame("8ball");
+  else if(state.mode==="timeattack"){ const c=cueBall(); rackBalls(false); balls.push(c||makeBall(0,PW*0.25,PH/2)); state.phase="aim"; }
+  else { loadPractice(practiceIdx+1); state.phase="aim"; updateHUD(); banner(PRESETS[practiceIdx].name,"#9b5cff"); }
+};
+
+/* ------------------------------------------------------------------ */
+/* MAIN LOOP                                                           */
+/* ------------------------------------------------------------------ */
+let last=performance.now(), acc=0;
+function frame(now){
+  let dt=(now-last)/1000; last=now; if(dt>0.05) dt=0.05;
+  if(state.phase==="sim"){
+    acc+=dt; let steps=0;
+    while(acc>=PHYS_DT && steps<16){ stepPhysics(PHYS_DT); acc-=PHYS_DT; steps++; }
+    if(allStopped()){ acc=0; resolveShot(); }
+  } else acc=0;
+
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  if(state.mode!=="menu"){
+    drawTable();
+    drawTrays();
+    const live=balls.filter(b=>!b.potted).sort((a,b)=>a.y-b.y);
+    for(const b of live) drawBall(b);
+    drawSinking(dt);
+    drawAim();
   }
-
-  // ---- Collectibles: FOOD (healthy = +fitness, junk = -fitness) ----
-  // Each pooled mesh just swaps geometry+material to become any food, so pooling is unchanged.
-  const FOODS = {
-    // healthy (green / bright)
-    salad:    { geo:new THREE.IcosahedronGeometry(0.52,0),        color:0x4caf50, healthy:true },
-    apple:    { geo:new THREE.SphereGeometry(0.44,10,8),          color:0x8bc34a, healthy:true },
-    water:    { geo:new THREE.CylinderGeometry(0.22,0.24,0.95,8), color:0x40c4ff, healthy:true },
-    broccoli: { geo:new THREE.ConeGeometry(0.5,0.82,7),           color:0x2e7d32, healthy:true },
-    // junk (greasy / red-orange)
-    burger:   { geo:new THREE.BoxGeometry(0.85,0.62,0.85),        color:0xff8f3d, healthy:false },
-    fries:    { geo:new THREE.BoxGeometry(0.55,0.92,0.55),        color:0xffb300, healthy:false },
-    donut:    { geo:new THREE.TorusGeometry(0.36,0.16,8,14),      color:0xff5aa0, healthy:false },
-    soda:     { geo:new THREE.CylinderGeometry(0.26,0.3,0.82,8),  color:0xf44336, healthy:false },
-  };
-  const HEALTHY_FOODS = Object.keys(FOODS).filter(k=>FOODS[k].healthy);
-  const JUNK_FOODS    = Object.keys(FOODS).filter(k=>!FOODS[k].healthy);
-  const foodMats = {};
-  for(const k in FOODS) foodMats[k] = mat(FOODS[k].color, {emissive:FOODS[k].color, emissiveIntensity:0.55, roughness:0.5});
-  // coinPool name kept so the spawner / reset / collision plumbing stays untouched
-  const coinPool = Pool(()=>{
-    const m = new THREE.Mesh(FOODS.apple.geo, foodMats.apple);
-    m.castShadow=true; m.userData.kind="food"; scene.add(m); return m;
-  });
-  function styleFood(m, key){
-    m.geometry = FOODS[key].geo; m.material = foodMats[key];
-    m.userData.healthy = FOODS[key].healthy; m.userData.food = key;
-  }
-
-  // ---- Obstacles (barriers) ----
-  const obsGeo = box(1.7,1.5,0.7);
-  const obsMat = mat(0xff4d6d,{emissive:0x5a0010, emissiveIntensity:0.4});
-  const obstaclePool = Pool(()=>{
-    const m = new THREE.Mesh(obsGeo, obsMat);
-    m.castShadow=true; m.userData.kind="obstacle";
-    // hazard stripes
-    const top = new THREE.Mesh(box(1.8,0.35,0.75), mat(0xffffff,{emissive:0x888888,emissiveIntensity:0.2}));
-    top.position.y=0.9; m.add(top);
-    scene.add(m); return m;
-  });
-
-  // ---- Choice gates (pairs) ----
-  function makeLabelTexture(text, colorHex){
-    const W=384, H=128, PAD=24;
-    const c = document.createElement("canvas"); c.width=W; c.height=H;
-    const x = c.getContext("2d");
-    x.clearRect(0,0,W,H);
-    // auto-fit font size so longer food labels (e.g. "VEGGIES +100") never clip
-    let fs=80;
-    do { x.font="900 "+fs+"px -apple-system,Arial,sans-serif"; if(x.measureText(text).width<=W-PAD*2) break; fs-=3; } while(fs>18);
-    x.textAlign="center"; x.textBaseline="middle";
-    x.lineWidth=Math.max(6,fs*0.14); x.strokeStyle="rgba(0,0,0,0.85)"; x.strokeText(text,W/2,H/2+2);
-    x.fillStyle = "#"+colorHex.toString(16).padStart(6,"0");
-    x.fillText(text,W/2,H/2);
-    const tex = new THREE.CanvasTexture(c); tex.anisotropy=4; return tex;
-  }
-  function buildGateSide(){
-    const g = new THREE.Group();
-    const frameMat = new THREE.MeshLambertMaterial({ color:0x39e08b, emissive:0x39e08b, emissiveIntensity:0.55, transparent:true, opacity:0.92 });
-    const halfW = TRACK_WIDTH/2;
-    const post = ()=> new THREE.Mesh(box(0.3,4.2,0.3), frameMat);
-    const top = new THREE.Mesh(box(halfW,0.4,0.3), frameMat); top.position.y=4.0;
-    const pL = post(), pR = post();
-    // translucent curtain
-    const curtain = new THREE.Mesh(box(halfW,3.8,0.06),
-      new THREE.MeshBasicMaterial({ color:0x39e08b, transparent:true, opacity:0.18, side:THREE.DoubleSide, depthWrite:false }));
-    curtain.position.y=2.0;
-    g.add(top,pL,pR,curtain);
-    // label sprite
-    const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map:makeLabelTexture("+50",0xffffff), transparent:true, depthWrite:false }));
-    spr.scale.set(3.9,1.3,1); spr.position.y=4.9; g.add(spr);
-    g.userData = { frameMat, curtain, spr, top, pL, pR };
-    g.userData.setLayout = (halfWidth,centerX)=>{
-      top.scale.x = halfWidth/halfW; top.position.x=0;
-      curtain.scale.x = halfWidth/halfW;
-      pL.position.x = -halfWidth/2; pR.position.x = halfWidth/2;
-      g.position.x = centerX;
-    };
-    return g;
-  }
-  const gatePool = Pool(()=>{
-    const set = new THREE.Group();
-    const a = buildGateSide(), b = buildGateSide();
-    set.add(a,b);
-    set.userData = { a, b, consumed:false, kind:"gate" };
-    scene.add(set); return set;
-  });
-  function colorGateSide(side, colorHex){
-    side.userData.frameMat.color.setHex(colorHex);
-    side.userData.frameMat.emissive.setHex(colorHex);
-    side.userData.curtain.material.color.setHex(colorHex);
-  }
-  function setGateLabel(side, text, colorHex){
-    if(side.userData.spr.material.map) side.userData.spr.material.map.dispose();
-    side.userData.spr.material.map = makeLabelTexture(text, 0xffffff);
-    side.userData.spr.material.needsUpdate=true;
-  }
-
-  // ---- Finish line ----
-  const finishGroup = new THREE.Group(); scene.add(finishGroup); finishGroup.visible=false;
-  (function buildFinish(){
-    const arch = new THREE.Mesh(box(TRACK_WIDTH+2,0.7,0.7), mat(0xffd54a,{emissive:0xffab00,emissiveIntensity:0.9}));
-    arch.position.y=5.0; finishGroup.add(arch);
-    for(const s of [-1,1]){
-      const post = new THREE.Mesh(box(0.6,5,0.6), mat(0xffd54a,{emissive:0xffab00,emissiveIntensity:0.7}));
-      post.position.set(s*(TRACK_WIDTH/2+0.6),2.5,0); finishGroup.add(post);
-    }
-    // checker banner
-    const cvs = document.createElement("canvas"); cvs.width=256; cvs.height=64;
-    const cx = cvs.getContext("2d"); const sq=32;
-    for(let y=0;y<2;y++)for(let x=0;x<8;x++){ cx.fillStyle=((x+y)%2)?"#fff":"#111"; cx.fillRect(x*sq,y*sq,sq,sq); }
-    const bTex = new THREE.CanvasTexture(cvs);
-    const banner = new THREE.Mesh(box(TRACK_WIDTH,1.1,0.1), new THREE.MeshBasicMaterial({map:bTex}));
-    banner.position.y=4.3; finishGroup.add(banner);
-    const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map:makeLabelTexture("FINISH",0xffffff), transparent:true }));
-    spr.scale.set(6,2,1); spr.position.y=6.4; finishGroup.add(spr);
-  })();
-
-  /* ------------------------------------------------------------------ */
-  /* PARTICLES (burst pool) + speed streaks + trail                       */
-  /* ------------------------------------------------------------------ */
-  const partGeo = new THREE.TetrahedronGeometry(0.22,0);
-  const particlePool = Pool(()=>{
-    const m = new THREE.Mesh(partGeo, new THREE.MeshBasicMaterial({color:0xffffff, transparent:true}));
-    m.userData.vel = new THREE.Vector3(); m.userData.life=0; m.userData.max=1;
-    scene.add(m); return m;
-  });
-  function burst(pos, colorHex, count, power){
-    for(let i=0;i<count;i++){
-      const p = particlePool.get();
-      p.position.copy(pos);
-      p.material.color.setHex(colorHex);
-      p.material.opacity=1;
-      const a=Math.random()*Math.PI*2, up=Math.random()*power+2;
-      p.userData.vel.set(Math.cos(a)*power*Math.random(), up, Math.sin(a)*power*Math.random());
-      p.userData.life=0; p.userData.max=0.6+Math.random()*0.4;
-      p.scale.setScalar(0.6+Math.random()*0.8);
-    }
-  }
-  function updateParticles(dt){
-    const list = particlePool.active;
-    for(let i=list.length-1;i>=0;i--){
-      const p=list[i]; p.userData.life+=dt;
-      const k=p.userData.life/p.userData.max;
-      if(k>=1){ particlePool.release(p); continue; }
-      p.userData.vel.y -= 14*dt;
-      p.position.addScaledVector(p.userData.vel, dt);
-      p.rotation.x+=dt*6; p.rotation.y+=dt*7;
-      p.material.opacity = 1-k;
-      p.scale.multiplyScalar(1 - 0.6*dt);
-    }
-  }
-
-  // speed streaks
-  const streakGeo = box(0.06,0.06,3.2);
-  const streakPool = Pool(()=>{
-    const m = new THREE.Mesh(streakGeo, new THREE.MeshBasicMaterial({color:0xbfe9ff, transparent:true, opacity:0.6, blending:THREE.AdditiveBlending, depthWrite:false}));
-    scene.add(m); return m;
-  });
-  let streakTimer=0;
-  function updateStreaks(dt, speed, moved){
-    // spawn rate scales with speed
-    streakTimer -= dt;
-    const rate = Math.max(0.02, 0.16 - speed*0.0026);
-    if(streakTimer<=0){
-      streakTimer=rate;
-      const s = streakPool.get();
-      const side = Math.random()<0.5?-1:1;
-      s.position.set(side*(TRACK_WIDTH/2 + 1 + Math.random()*4), 0.6+Math.random()*5, -CFG.SPAWN_AHEAD*0.5 - Math.random()*20);
-      s.scale.z = 0.6 + speed*0.03;
-      s.material.opacity = Math.min(0.75, 0.2 + speed*0.011);
-    }
-    const list=streakPool.active;
-    for(let i=list.length-1;i>=0;i--){
-      const s=list[i]; s.position.z += (speed*1.7)*dt;
-      if(s.position.z > CFG.RECYCLE_BEHIND+6) streakPool.release(s);
-    }
-  }
-
-  // hero trail
-  const trailGeo = box(0.9,0.9,0.2);
-  const trailPool = Pool(()=>{
-    const m = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({color:0xffd54a, transparent:true, opacity:0.5, blending:THREE.AdditiveBlending, depthWrite:false}));
-    scene.add(m); return m;
-  });
-  let trailTimer=0;
-  function emitTrail(dt){
-    if(!CFG.TIERS[currentTier].trail) return;
-    trailTimer-=dt;
-    if(trailTimer<=0){
-      trailTimer=0.045;
-      const t=trailPool.get();
-      t.position.set(hero.position.x, 1.2, hero.position.z+0.5);
-      t.material.color.setHex(CFG.TIERS[currentTier].color);
-      t.material.opacity=0.3; t.scale.setScalar(0.7); t.userData.life=0;
-    }
-    const list=trailPool.active;
-    for(let i=list.length-1;i>=0;i--){
-      const t=list[i]; t.userData.life=(t.userData.life||0)+dt;
-      t.position.z += state.speed*dt; // drift back with world
-      t.material.opacity -= dt*2.2;
-      t.scale.multiplyScalar(1-1.2*dt);
-      if(t.material.opacity<=0.02) trailPool.release(t);
-    }
-  }
-
-  /* ------------------------------------------------------------------ */
-  /* FLOATING POPUPS (DOM, projected to screen)                          */
-  /* ------------------------------------------------------------------ */
-  const popupsEl = document.getElementById("popups");
-  const popupList = [];
-  const _proj = new THREE.Vector3();
-  function popup(worldPos, text, color){
-    _proj.copy(worldPos).project(camera);
-    const el = document.createElement("div");
-    el.className="popup"; el.textContent=text; el.style.color=color;
-    el.style.left = (_proj.x*0.5+0.5)*window.innerWidth + "px";
-    el.style.top  = (-_proj.y*0.5+0.5)*window.innerHeight + "px";
-    popupsEl.appendChild(el);
-    popupList.push({ el, life:0, max:0.9, x:(_proj.x*0.5+0.5)*window.innerWidth, y:(-_proj.y*0.5+0.5)*window.innerHeight });
-  }
-  function updatePopups(dt){
-    for(let i=popupList.length-1;i>=0;i--){
-      const p=popupList[i]; p.life+=dt; const k=p.life/p.max;
-      if(k>=1){ p.el.remove(); popupList.splice(i,1); continue; }
-      p.el.style.top = (p.y - k*70) + "px";
-      p.el.style.opacity = (1-k);
-      p.el.style.transform = `translate(-50%,-50%) scale(${1+0.3*(1-k)})`;
-    }
-  }
-
-  /* ------------------------------------------------------------------ */
-  /* GAME STATE + SPAWNER                                                  */
-  /* ------------------------------------------------------------------ */
-  const state = {
-    running:false, over:false, celebrating:false,
-    score:0, displayScore:0,
-    speed:CFG.START_SPEED, elapsed:0, timeLeft:CFG.RUN_SECONDS,
-    laneTarget:1, heroX:0, heroVX:0,
-    shake:0, hitStop:0,
-    distSinceSpawn:0, nextGap:CFG.GAP_MIN,
-    finishSpawned:false, finishZ:0,
-    fit:0,    // 0 = sluggish/heavy, 1 = lean/athletic (smoothly follows fitness score)
-    runW:0,   // idle↔run blend weight (0 idle, 1 running) for smooth animation blending
-  };
-
-  function weightedSpawn(){
-    // returns "coin" | "gate" | "obstacle"
-    const r = Math.random();
-    if(r < 0.5) return "coin";
-    if(r < 0.78) return "gate";
-    return "obstacle";
-  }
-
-  // gate presets (label,value,color). side assignment randomized on spawn.
-  // Each gate pair = one healthy choice (+fitness) vs one junk choice (-fitness).
-  const GATE_PRESETS = [
-    [ {t:"SALAD +50",    v:50,  c:CFG.PALETTE.healthy},   {t:"BURGER -20", v:-20, c:CFG.PALETTE.junk} ],
-    [ {t:"FRUIT +80",    v:80,  c:CFG.PALETTE.healthy},   {t:"FRIES -40",  v:-40, c:CFG.PALETTE.junk} ],
-    [ {t:"WATER +45",    v:45,  c:CFG.PALETTE.trackEdge}, {t:"SODA -30",   v:-30, c:CFG.PALETTE.junk} ],
-    [ {t:"VEGGIES +100", v:100, c:CFG.PALETTE.healthy},   {t:"DONUT -60",  v:-60, c:CFG.PALETTE.junk} ],
-    [ {t:"PROTEIN +60",  v:60,  c:CFG.PALETTE.healthy},   {t:"CANDY -35",  v:-35, c:CFG.PALETTE.junk} ],
-  ];
-
-  function spawnEvent(){
-    const kind = weightedSpawn();
-    const z = -CFG.SPAWN_AHEAD;
-    if(kind==="coin"){
-      const lane = Math.floor(Math.random()*CFG.LANES);
-      // mostly healthy clusters (worth grabbing); junk clusters you want to weave around
-      const pool = (Math.random() < 0.62) ? HEALTHY_FOODS : JUNK_FOODS;
-      const key = pool[Math.floor(Math.random()*pool.length)];
-      const n = 3+Math.floor(Math.random()*4);
-      for(let i=0;i<n;i++){
-        const c = coinPool.get();
-        styleFood(c, key);
-        c.position.set(LANE_X(lane), 1.1, z - i*2.2);
-        c.userData.taken=false; c.rotation.set(0,0,0);
-      }
-    } else if(kind==="obstacle"){
-      const count = Math.random()<0.4?2:1;
-      const lanes=[0,1,2].sort(()=>Math.random()-0.5).slice(0,count);
-      for(const lane of lanes){
-        const o = obstaclePool.get();
-        o.position.set(LANE_X(lane), 0.75, z);
-        o.userData.hit=false;
-      }
-    } else { // gate
-      const preset = GATE_PRESETS[Math.floor(Math.random()*GATE_PRESETS.length)];
-      const flip = Math.random()<0.5;
-      const left  = flip?preset[1]:preset[0];
-      const right = flip?preset[0]:preset[1];
-      const set = gatePool.get();
-      set.userData.consumed=false;
-      set.position.set(0,0,z);
-      const half = TRACK_WIDTH/2;
-      // left side covers left half, right side covers right half
-      set.userData.a.userData.setLayout(half, -half/2);
-      set.userData.b.userData.setLayout(half,  half/2);
-      colorGateSide(set.userData.a, left.c);  setGateLabel(set.userData.a, left.t, left.c);
-      colorGateSide(set.userData.b, right.c); setGateLabel(set.userData.b, right.t, right.c);
-      set.userData.leftVal=left.v; set.userData.rightVal=right.v;
-      set.userData.leftColor=left.c; set.userData.rightColor=right.c;
-    }
-  }
-
-  function spawnFinish(){
-    finishGroup.visible=true;
-    finishGroup.position.z = -CFG.SPAWN_AHEAD;
-    state.finishSpawned=true;
-  }
-
-  /* ------------------------------------------------------------------ */
-  /* JUICE HELPERS: flash, shake                                          */
-  /* ------------------------------------------------------------------ */
-  const flashEl=document.getElementById("flash");
-  const whiteEl=document.getElementById("whiteflash");
-  let redFlash=0, whiteFlash=0;
-  function doRedFlash(){ redFlash=1; }
-  function doWhiteFlash(a){ whiteFlash=a||0.6; }
-  function addShake(a){ state.shake=Math.min(1.2, state.shake+a); }
-
-  /* ------------------------------------------------------------------ */
-  /* SCORING + TRANSFORMATION                                             */
-  /* ------------------------------------------------------------------ */
-  function addScore(v, worldPos, color){
-    state.score = Math.max(0, state.score+v);
-    if(worldPos) popup(worldPos, (v>0?"+":"")+v, color||(v>0?"#39e08b":"#ff4d6d"));
-    checkTier();
-  }
-  function checkTier(){
-    let t=0;
-    for(let i=0;i<CFG.TIERS.length;i++) if(state.score>=CFG.TIERS[i].at) t=i;
-    if(t!==currentTier){
-      const up = t>currentTier;
-      currentTier=t; applyTier(t);
-      if(up){
-        Audio.good();
-        doWhiteFlash(0.5);
-        burst(new THREE.Vector3(hero.position.x,1.8,hero.position.z), CFG.TIERS[t].color, 40, 9);
-        popup(new THREE.Vector3(hero.position.x,3.2,hero.position.z), CFG.TIERS[t].name.toUpperCase()+"!", "#5ddc7a");
-        tierPulse=1;
-      }
-      updateTierHUD();
-    }
-  }
-
-  /* ------------------------------------------------------------------ */
-  /* HUD                                                                  */
-  /* ------------------------------------------------------------------ */
-  const scoreValEl=document.getElementById("scoreVal");
-  const timeValEl=document.getElementById("timeVal");
-  const tierLabelEl=document.getElementById("tierLabel");
-  const meterFillEl=document.getElementById("meterFill");
-  const hudEl=document.getElementById("hud");
-  const tierWrapEl=document.getElementById("tierWrap");
-  let tierPulse=0;
-  function updateTierHUD(){
-    const T=CFG.TIERS[currentTier];
-    tierLabelEl.textContent = T.name;
-    tierLabelEl.style.color = "#"+T.color.toString(16).padStart(6,"0");
-    const next=CFG.TIERS[currentTier+1];
-    let pct=100;
-    if(next){ const lo=T.at, hi=next.at; pct=Math.max(0,Math.min(100,(state.score-lo)/(hi-lo)*100)); }
-    meterFillEl.style.width=pct+"%";
-  }
-  function updateHUD(dt){
-    // ticking score
-    if(state.displayScore!==state.score){
-      const diff=state.score-state.displayScore;
-      state.displayScore += diff*Math.min(1, dt*12);
-      if(Math.abs(state.score-state.displayScore)<0.6) state.displayScore=state.score;
-    }
-    scoreValEl.textContent = Math.round(state.displayScore);
-    if(CFG.ENDLESS){ timeValEl.textContent = Math.floor(state.elapsed)+"s"; document.querySelector("#timeCard .label").textContent="Distance"; }
-    else timeValEl.textContent = Math.max(0,Math.ceil(state.timeLeft));
-    if(tierPulse>0){ tierPulse-=dt*2.2; const s=1+Math.max(0,tierPulse)*0.4; tierLabelEl.style.transform=`scale(${s})`; }
-    // next tier meter (smooth continuous)
-    const T=CFG.TIERS[currentTier], next=CFG.TIERS[currentTier+1];
-    if(next){ meterFillEl.style.width=Math.max(0,Math.min(100,(state.displayScore-T.at)/(next.at-T.at)*100))+"%"; }
-    else meterFillEl.style.width="100%";
-  }
-
-  /* ------------------------------------------------------------------ */
-  /* INPUT — touch drag + mouse click-drag (horizontal only)             */
-  /* ------------------------------------------------------------------ */
-  let dragging=false, dragStartX=0, dragStartLane=1;
-  const DRAG_SENS = 0.010; // lanes per pixel-ish (scaled by viewport below)
-  function pointerX(e){ return (e.touches?e.touches[0].clientX:e.clientX); }
-  function onDown(e){
-    if(!state.running) return;
-    dragging=true; dragStartX=pointerX(e); dragStartLane=state.laneTarget;
-    Audio.resume();
-  }
-  function onMove(e){
-    if(!dragging||!state.running) return;
-    const dx = pointerX(e)-dragStartX;
-    const sens = DRAG_SENS * (900/Math.max(320,window.innerWidth)) * 2.4;
-    let target = dragStartLane + dx*sens;
-    state.laneTarget = Math.max(0, Math.min(CFG.LANES-1, target));
-    if(e.cancelable) e.preventDefault();
-  }
-  function onUp(){ dragging=false; state.laneTarget = Math.round(state.laneTarget); }
-
-  const cvs = renderer.domElement;
-  cvs.addEventListener("touchstart", onDown, {passive:false});
-  cvs.addEventListener("touchmove", onMove, {passive:false});
-  cvs.addEventListener("touchend", onUp);
-  cvs.addEventListener("mousedown", onDown);
-  window.addEventListener("mousemove", onMove);
-  window.addEventListener("mouseup", onUp);
-  // keyboard bonus (desktop)
-  window.addEventListener("keydown",(e)=>{
-    if(!state.running) return;
-    if(e.key==="ArrowLeft"||e.key==="a") state.laneTarget=Math.max(0,Math.round(state.laneTarget)-1);
-    if(e.key==="ArrowRight"||e.key==="d") state.laneTarget=Math.min(CFG.LANES-1,Math.round(state.laneTarget)+1);
-  });
-
-  /* ------------------------------------------------------------------ */
-  /* COLLISION + WORLD UPDATE                                             */
-  /* ------------------------------------------------------------------ */
-  function updateWorld(dt, moved){
-    // track segments recycle
-    for(const s of trackSegs){
-      s.position.z += moved;
-      if(s.position.z > CFG.SEG_LEN + CFG.RECYCLE_BEHIND) s.position.z -= TRACK_TOTAL;
-    }
-
-    const hx = hero.position.x;
-
-    // coins
-    for(let i=coinPool.active.length-1;i>=0;i--){
-      const c=coinPool.active[i];
-      c.position.z += moved;
-      c.rotation.y += dt*4; c.rotation.x += dt*2;
-      c.position.y = 1.1 + Math.sin((performance.now()*0.004)+c.position.x)*0.12;
-      if(!c.userData.taken && Math.abs(c.position.z)<1.0 && Math.abs(c.position.x-hx)<0.9){
-        c.userData.taken=true;
-        if(c.userData.healthy){
-          addScore(CFG.COIN_VALUE, c.position.clone(), "#5ddc7a");
-          burst(c.position.clone(), CFG.PALETTE.healthy, 12, 6);
-          Audio.blip(Math.random()*120);
-        } else {
-          addScore(-CFG.COIN_VALUE, c.position.clone(), "#ff7a3d");
-          burst(c.position.clone(), CFG.PALETTE.junk, 12, 6);
-          Audio.bad();
-        }
-        coinPool.release(c); continue;
-      }
-      if(c.position.z > CFG.RECYCLE_BEHIND) coinPool.release(c);
-    }
-
-    // obstacles
-    for(let i=obstaclePool.active.length-1;i>=0;i--){
-      const o=obstaclePool.active[i];
-      o.position.z += moved;
-      if(!o.userData.hit && Math.abs(o.position.z)<0.9 && Math.abs(o.position.x-hx)<1.0){
-        o.userData.hit=true;
-        addScore(-40, o.position.clone().setY(2), "#ff4d6d");
-        Audio.thud(); addShake(0.9); state.hitStop=0.09; doRedFlash();
-        burst(o.position.clone().setY(1.2), 0xff4d6d, 16, 7);
-        state.stumble=0.5;
-      }
-      if(o.position.z > CFG.RECYCLE_BEHIND) obstaclePool.release(o);
-    }
-
-    // gates
-    for(let i=gatePool.active.length-1;i>=0;i--){
-      const set=gatePool.active[i];
-      set.position.z += moved;
-      if(!set.userData.consumed && set.position.z>=-0.4){
-        set.userData.consumed=true;
-        const chooseLeft = hx < 0;
-        const val = chooseLeft?set.userData.leftVal:set.userData.rightVal;
-        const col = chooseLeft?set.userData.leftColor:set.userData.rightColor;
-        const chosenSide = chooseLeft?set.userData.a:set.userData.b;
-        addScore(val, chosenSide.position.clone().add(set.position).setY(3), val>=0?"#39e08b":"#ff4d6d");
-        Audio.whoosh(); if(val>=0) Audio.good(); else Audio.bad();
-        doWhiteFlash(0.35);
-        burst(new THREE.Vector3(hx,2,0), col, 22, 8);
-        addShake(0.25);
-      }
-      if(set.position.z > CFG.RECYCLE_BEHIND+2){ gatePool.release(set); }
-    }
-
-    // finish line
-    if(state.finishSpawned && !state.over){
-      finishGroup.position.z += moved;
-      if(finishGroup.position.z >= 0.2){
-        triggerFinish();
-      }
-    }
-  }
-
-  /* ------------------------------------------------------------------ */
-  /* CHARACTER ANIMATION                                                  */
-  /* ------------------------------------------------------------------ */
-  let runCycle=0;
-  // Unified character driver: blends idle → run → celebrate, plus the fitness body-morph.
-  function updateCharacter(dt){
-    // ---- lane movement (only while running); otherwise ease back to centre ----
-    if(state.running){
-      const targetX = LANE_X(state.laneTarget);
-      const prevX = hero.position.x;
-      hero.position.x += (targetX-hero.position.x)*Math.min(1,dt*CFG.LANE_LERP);
-      state.heroVX = (hero.position.x-prevX)/Math.max(dt,0.0001);
-    } else {
-      hero.position.x += (0-hero.position.x)*Math.min(1,dt*3);
-      state.heroVX *= (1-Math.min(1,dt*6));
-    }
-
-    // ---- fitness body morph (smoothly interpolated every frame) ----
-    const fitTarget = THREE.MathUtils.clamp(state.score/CFG.FIT_FULL,0,1);
-    state.fit += (fitTarget-state.fit)*Math.min(1,dt*CFG.MORPH_LERP);
-    applyMorph(state.fit);
-
-    // ---- idle↔run blend weight ----
-    state.runW += ((state.running?1:0)-state.runW)*Math.min(1,dt*4);
-    const rw = state.runW;
-    const t = performance.now()*0.001;
-
-    // pose targets (limbs lerp toward these → no hard snaps between modes)
-    let legLT=0, legRT=0, armLT=0, armRT=0, elbowT=0.15, bob=0, leanZ=0, leanX=0, headNod=0;
-
-    if(state.celebrating){
-      const p = Math.sin(celebrateT*7);
-      armLT = -2.5 + p*0.35; armRT = -2.5 - p*0.35;   // arms up, fist-pumping
-      legLT = 0.25; legRT = -0.25; elbowT = 0.55;
-    } else {
-      runCycle += dt*(state.running ? state.speed*0.55 : 2.2);
-      const swing = Math.sin(runCycle);
-      legLT = swing*0.95*rw;  legRT = -swing*0.95*rw;   // legs in opposition
-      armLT = -swing*0.85*rw; armRT = swing*0.85*rw;    // arms opposite the legs
-      elbowT = 0.2 + rw*0.35 + Math.max(0,swing)*0.3*rw;
-      const runBob  = Math.abs(Math.sin(runCycle))*0.14*rw;
-      const idleBob = Math.sin(t*2.2)*0.03*(1-rw);      // breathing when idle
-      bob = runBob + idleBob;
-      const sway = Math.sin(t*2.0)*0.12*(1-rw);          // gentle idle arm sway
-      armLT += sway; armRT += sway;
-      headNod = Math.sin(t*2.2)*0.04*(1-rw);
-      leanZ = THREE.MathUtils.clamp(-state.heroVX*0.05, -CFG.MAX_LEAN, CFG.MAX_LEAN); // bank into turns
-      leanX = rw*0.08;                                   // slight forward lean when running
-    }
-
-    // apply limb targets with smoothing
-    const k = Math.min(1,dt*12);
-    char.legL.hipPivot.rotation.x += (legLT-char.legL.hipPivot.rotation.x)*k;
-    char.legR.hipPivot.rotation.x += (legRT-char.legR.hipPivot.rotation.x)*k;
-    char.legL.knee.rotation.x += (Math.max(0,-legLT*0.8)-char.legL.knee.rotation.x)*k;
-    char.legR.knee.rotation.x += (Math.max(0,-legRT*0.8)-char.legR.knee.rotation.x)*k;
-    char.armL.shoulder.rotation.x += (armLT-char.armL.shoulder.rotation.x)*k;
-    char.armR.shoulder.rotation.x += (armRT-char.armR.shoulder.rotation.x)*k;
-    char.armL.elbow.rotation.x += (-elbowT-char.armL.elbow.rotation.x)*k;
-    char.armR.elbow.rotation.x += (-elbowT-char.armR.elbow.rotation.x)*k;
-    char.head.rotation.x += (headNod-char.head.rotation.x)*k;
-
-    // whole-body transform (celebration handles its own bob/spin)
-    if(!state.celebrating){
-      let by = bob;
-      if(state.stumble>0){ state.stumble-=dt; leanX += Math.sin(state.stumble*20)*0.12; by -= 0.12; }
-      heroInner.position.y += (by-heroInner.position.y)*Math.min(1,dt*10);
-      heroInner.rotation.z += (leanZ-heroInner.rotation.z)*Math.min(1,dt*10);
-      heroInner.rotation.x += (leanX-heroInner.rotation.x)*Math.min(1,dt*10);
-      heroInner.rotation.y += ((state.heroVX*0.02)-heroInner.rotation.y)*Math.min(1,dt*8);
-    }
-
-    // top-tier aura + crown
-    if(aura.visible){
-      aura.scale.setScalar(1.12+Math.sin(t*5)*0.06);
-      auraMat.opacity = 0.06 + CFG.TIERS[currentTier].glow*0.08 + Math.sin(t*6)*0.02;
-      aura.rotation.y += dt*0.6;
-    }
-    if(crown.visible) crown.rotation.y += dt*1.4;
-  }
-
-  /* ------------------------------------------------------------------ */
-  /* CAMERA (chase + shake)                                               */
-  /* ------------------------------------------------------------------ */
-  const _shakeV=new THREE.Vector3();
-  function updateCamera(dt){
-    const followX = hero.position.x*0.35;
-    let cx=followX, cy=CAM_BASE.y, cz=CAM_BASE.z;
-    if(state.shake>0){
-      state.shake=Math.max(0,state.shake-dt*3);
-      const s=state.shake*state.shake;
-      _shakeV.set((Math.random()*2-1)*s*1.1,(Math.random()*2-1)*s*0.8,0);
-      cx+=_shakeV.x; cy+=_shakeV.y;
-    }
-    camera.position.x += (cx-camera.position.x)*Math.min(1,dt*8);
-    camera.position.y += (cy-camera.position.y)*Math.min(1,dt*8);
-    camera.position.z = cz;
-    camera.lookAt(hero.position.x*0.4, 1.6, -14);
-  }
-
-  /* ------------------------------------------------------------------ */
-  /* FINISH + CELEBRATION                                                 */
-  /* ------------------------------------------------------------------ */
-  let celebrateT=0;
-  function triggerFinish(){
-    if(state.over) return;
-    state.over=true; state.celebrating=true; celebrateT=0;
-    state.running=false;
-    Audio.finish();
-    // confetti explosion
-    for(let i=0;i<5;i++){
-      setTimeout(()=>{
-        const colors=[0xffd54a,0x39e08b,0x8b5cff,0x59e6ff,0xff8a3d,0xffffff];
-        burst(new THREE.Vector3(hero.position.x,3.5,hero.position.z-2),
-          colors[Math.floor(Math.random()*colors.length)], 26, 11);
-      }, i*90);
-    }
-    doWhiteFlash(0.7);
-  }
-  function updateCelebration(dt){
-    celebrateT+=dt;
-    // spin + jump (limb pose is handled by updateCharacter's 'celebrate' branch)
-    heroInner.rotation.y += dt*6;
-    heroInner.rotation.z += (0-heroInner.rotation.z)*Math.min(1,dt*6);
-    heroInner.rotation.x += (0-heroInner.rotation.x)*Math.min(1,dt*6);
-    heroInner.position.y = Math.abs(Math.sin(celebrateT*4))*0.6;
-    // periodic confetti
-    if(Math.random()<dt*3){
-      const colors=[0xffd54a,0x39e08b,0x8b5cff,0x59e6ff];
-      burst(new THREE.Vector3(hero.position.x+(Math.random()*2-1)*3,4,hero.position.z-2),
-        colors[Math.floor(Math.random()*colors.length)], 12, 9);
-    }
-    if(celebrateT>1.8 && document.getElementById("resultScreen").classList.contains("hidden")){
-      showResult();
-    }
-  }
-
-  /* ------------------------------------------------------------------ */
-  /* SCREENS + FLOW                                                       */
-  /* ------------------------------------------------------------------ */
-  const startScreen=document.getElementById("startScreen");
-  const resultScreen=document.getElementById("resultScreen");
-
-  function ratingFor(score){
-    if(score>=820) return {name:"SUPERSTAR",     stars:5, color:"#8dffbf"};
-    if(score>=500) return {name:"GOT FIT!",      stars:4, color:"#39e08b"};
-    if(score>=250) return {name:"GETTING THERE", stars:3, color:"#8bc34a"};
-    if(score>=100) return {name:"WARMING UP",    stars:2, color:"#ffd54a"};
-    return              {name:"COUCH POTATO",  stars:1, color:"#ff7a3d"};
-  }
-  function showResult(){
-    const r=ratingFor(state.score);
-    document.getElementById("resultRating").textContent=r.name;
-    document.getElementById("resultRating").style.color=r.color;
-    document.getElementById("stars").textContent = "★".repeat(r.stars)+"☆".repeat(5-r.stars);
-    document.getElementById("stars").style.color=r.color;
-    document.getElementById("modeBadge").textContent = CFG.ENDLESS?"ENDLESS RUN":"RUN COMPLETE";
-    resultScreen.classList.remove("hidden");
-    // re-trigger bounce animations
-    resultScreen.querySelectorAll(".bounce").forEach(el=>{ el.style.animation="none"; void el.offsetWidth; el.style.animation=""; });
-    // animate final score ticking up
-    const finalEl=document.getElementById("finalScore");
-    const target=Math.round(state.score); let cur=0; const t0=performance.now();
-    (function tick(){
-      const k=Math.min(1,(performance.now()-t0)/900);
-      finalEl.textContent=Math.round(target*(1-Math.pow(1-k,3)));
-      if(k<1) requestAnimationFrame(tick); else finalEl.textContent=target;
-    })();
-    hudEl.style.display="none"; tierWrapEl.style.display="none";
-  }
-
-  function resetGame(){
-    // clear pools
-    coinPool.releaseAll(); obstaclePool.releaseAll(); gatePool.releaseAll();
-    particlePool.releaseAll(); streakPool.releaseAll(); trailPool.releaseAll();
-    popupList.forEach(p=>p.el.remove()); popupList.length=0;
-    finishGroup.visible=false;
-
-    state.running=false; state.over=false; state.celebrating=false;
-    state.score=0; state.displayScore=0;
-    state.speed=CFG.START_SPEED; state.elapsed=0; state.timeLeft=CFG.RUN_SECONDS;
-    state.laneTarget=1; state.heroVX=0; state.shake=0; state.hitStop=0;
-    state.distSinceSpawn=0; state.nextGap=CFG.GAP_MIN; state.finishSpawned=false;
-    state.stumble=0; state.fit=0; state.runW=0;
-    hero.position.x=0; heroInner.rotation.set(0,0,0); heroInner.position.y=0;
-    // re-seed the sluggish/heavy body + neutral limb pose so a new run visibly starts unfit
-    currentTier=0; applyTier(0); applyMorph(0);
-    char.legL.hipPivot.rotation.x=char.legR.hipPivot.rotation.x=0;
-    char.legL.knee.rotation.x=char.legR.knee.rotation.x=0;
-    char.armL.shoulder.rotation.x=char.armR.shoulder.rotation.x=0;
-    char.armL.elbow.rotation.x=char.armR.elbow.rotation.x=0;
-    // reset segments
-    trackSegs.forEach((s,i)=> s.position.z = -i*CFG.SEG_LEN + CFG.SEG_LEN);
-    camera.position.copy(CAM_BASE);
-    updateTierHUD(); updateHUD(0.016);
-  }
-
-  function startGame(){
-    Audio.init(); Audio.resume(); Audio.ui();
-    resetGame();
-    startScreen.classList.add("hidden");
-    resultScreen.classList.add("hidden");
-    hudEl.style.display="block"; tierWrapEl.style.display="block";
-    state.running=true;
-  }
-
-  document.getElementById("startBtn").addEventListener("click",(e)=>{ e.preventDefault(); startGame(); });
-  document.getElementById("againBtn").addEventListener("click",(e)=>{ e.preventDefault(); Audio.ui(); startGame(); });
-  // allow tapping anywhere on start screen
-  startScreen.addEventListener("click",()=>{ if(!state.running) startGame(); });
-
-  /* ------------------------------------------------------------------ */
-  /* POST-PROCESSING (bloom) + QUALITY TOGGLE                             */
-  /* ------------------------------------------------------------------ */
-  let quality="high", bloomEnabled=false, composer=null, bloomPass=null;
-  let qAcc=0, qFrames=0, qCheck=1; // fps watchdog accumulators
-
-  function detectLow(){
-    // Default to HD; only pre-drop very weak devices. The fps watchdog + manual
-    // toggle handle everything else, so most phones still get the full graphics.
-    const cores = navigator.hardwareConcurrency || 8;
-    const mem   = navigator.deviceMemory || 8;
-    return mem<=2 || cores<=2;
-  }
-  function setupComposer(){
-    if(typeof THREE.EffectComposer!=="function" || typeof THREE.UnrealBloomPass!=="function") return;
-    composer = new THREE.EffectComposer(renderer);
-    composer.addPass(new THREE.RenderPass(scene,camera));
-    // strength, radius, threshold — only bright/emissive pixels bloom (tasteful, mobile-friendly)
-    bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(window.innerWidth,window.innerHeight), 0.5, 0.5, 0.9);
-    composer.addPass(bloomPass);
-    composer.setSize(window.innerWidth,window.innerHeight);
-  }
-
-  // quality toggle button (built in JS so no HTML edit needed)
-  const qBtn=document.createElement("button");
-  Object.assign(qBtn.style,{position:"fixed",right:"12px",top:"calc(env(safe-area-inset-top,0px) + 92px)",
-    zIndex:9,padding:"7px 12px",borderRadius:"12px",border:"1px solid rgba(255,255,255,.2)",
-    background:"rgba(12,16,34,.6)",color:"#cfe0ff",font:"700 12px -apple-system,Arial,sans-serif",
-    letterSpacing:"1px",cursor:"pointer",backdropFilter:"blur(6px)",webkitBackdropFilter:"blur(6px)"});
-  qBtn.textContent="◉ HD";
-  document.body.appendChild(qBtn);
-
-  function applyQuality(){
-    const high = quality==="high";
-    sun.castShadow = high;
-    sun.shadow.mapSize.set(high?1024:512, high?1024:512);
-    if(sun.shadow.map){ sun.shadow.map.dispose(); sun.shadow.map=null; } // force shadow re-alloc
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, high?2:1.3));
-    bloomEnabled = high && !!composer;
-    qBtn.textContent = high ? "◉ HD" : "○ LITE";
-    resize();
-  }
-  qBtn.addEventListener("click",(e)=>{ e.stopPropagation(); quality = (quality==="high"?"low":"high"); qCheck=0; Audio.ui(); applyQuality(); });
-
-  setupComposer();
-  if(detectLow()) quality="low";
-
-  /* ------------------------------------------------------------------ */
-  /* MAIN LOOP                                                            */
-  /* ------------------------------------------------------------------ */
-  let last=performance.now();
-  function frame(now){
-    requestAnimationFrame(frame);
-    let dt=(now-last)/1000; last=now;
-    if(dt>0.05) dt=0.05; // clamp big gaps (tab switch)
-
-    // hit-stop: briefly freeze world sim for impact
-    let simDt=dt;
-    if(state.hitStop>0){ state.hitStop-=dt; simDt=dt*0.15; }
-
-    if(state.running){
-      // speed ramp
-      state.elapsed+=dt;
-      if(CFG.ENDLESS) state.speed=CFG.START_SPEED+state.elapsed*CFG.ENDLESS_RAMP;
-      else state.speed=Math.min(CFG.MAX_SPEED, CFG.START_SPEED+state.elapsed*CFG.SPEED_RAMP);
-
-      const moved = state.speed*simDt;
-
-      // timer / finish scheduling (timed mode)
-      if(!CFG.ENDLESS){
-        state.timeLeft=CFG.RUN_SECONDS-state.elapsed;
-        if(state.timeLeft<=0 && !state.finishSpawned){ spawnFinish(); }
-      }
-
-      // spawn events (stop normal spawns once finish is on the way)
-      if(!state.finishSpawned){
-        state.distSinceSpawn+=moved;
-        if(state.distSinceSpawn>=state.nextGap){
-          state.distSinceSpawn=0;
-          state.nextGap=CFG.GAP_MIN+Math.random()*(CFG.GAP_MAX-CFG.GAP_MIN);
-          spawnEvent();
-        }
-      }
-
-      updateWorld(simDt, moved);
-      emitTrail(dt);
-      updateStreaks(dt, state.speed, moved);
-    } else if(state.celebrating){
-      updateCelebration(dt);
-      emitTrail(dt);
-      updateStreaks(dt, 6, 0);
-    }
-
-    updateCharacter(dt);   // idle / run / celebrate all handled here (incl. body morph)
-    updateParticles(dt);
-    updatePopups(dt);
-    updateCamera(dt);
-    if(state.running) updateHUD(dt);
-
-    // vignette intensity by speed
-    const spd=(state.speed-CFG.START_SPEED)/(CFG.MAX_SPEED-CFG.START_SPEED);
-    document.getElementById("vignette").style.opacity = (0.5+spd*0.35).toFixed(2);
-
-    // flash overlays decay
-    if(redFlash>0){ redFlash=Math.max(0,redFlash-dt*3.2); flashEl.style.opacity=redFlash; }
-    if(whiteFlash>0){ whiteFlash=Math.max(0,whiteFlash-dt*3.2); whiteEl.style.opacity=whiteFlash; }
-
-    // auto-quality watchdog: sample the first ~90 frames, drop to LITE if we can't hold ~45fps
-    if(quality==="high" && qCheck>0 && dt<0.05){
-      qAcc+=dt; qFrames++;
-      if(qFrames>=90){ qCheck=0; if(qAcc/qFrames>0.026){ quality="low"; applyQuality(); } }
-    }
-
-    if(bloomEnabled && composer) composer.render(); else renderer.render(scene,camera);
-  }
-
-  /* ------------------------------------------------------------------ */
-  /* RESIZE                                                               */
-  /* ------------------------------------------------------------------ */
-  function resize(){
-    const w=window.innerWidth, h=window.innerHeight;
-    renderer.setSize(w,h);
-    camera.aspect=w/h; camera.updateProjectionMatrix();
-    if(composer) composer.setSize(w,h);
-    if(bloomPass) bloomPass.setSize(w,h);
-  }
-  window.addEventListener("resize", resize);
-  window.addEventListener("orientationchange", resize);
-
-  /* ------------------------------------------------------------------ */
-  /* BOOT                                                                 */
-  /* ------------------------------------------------------------------ */
-  document.getElementById("loading").style.display="none";
-  updateTierHUD();
-  applyQuality();   // wires shadows / bloom / pixel-ratio to the detected quality
   requestAnimationFrame(frame);
-  </script>
+}
+
+/* boot */
+resize();
+refreshMenuStats();
+drawSpinSelector();
+show("menuScreen");
+requestAnimationFrame(frame);
+</script>
 </body>
 </html>
