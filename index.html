@@ -3,29 +3,29 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-<title>Neon Pocket — Pool</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='%2300e5ff'/><circle cx='8' cy='8' r='3' fill='%230b0f1e'/></svg>" />
-<meta name="theme-color" content="#0b0f1e" />
+<title>Hood Billiards</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='%23f0a825'/><circle cx='8' cy='8' r='3' fill='%23120c06'/></svg>" />
+<meta name="theme-color" content="#0f0a06" />
 <meta name="color-scheme" content="dark" />
 <style>
   /* ============================================================
-     NEON POCKET — neon-on-obsidian pool / billiards
+     HOOD BILLIARDS — gritty late-night pool-hall aesthetic
      Single file · canvas-2D · mobile-first · no dependencies
      ============================================================ */
   :root{
-    --ink:#0b0f1e;
-    --ink2:#12172e;
-    --panel:rgba(14,19,40,0.82);
-    --panel2:rgba(20,26,52,0.9);
-    --cyan:#00e5ff;
-    --magenta:#ff3ea5;
-    --purple:#9b5cff;
-    --line:rgba(120,160,255,0.18);
-    --good:#37e0a0;
-    --bad:#ff4d6d;
-    --gold:#ffd24a;
-    --txt:#eaf0ff;
-    --dim:rgba(234,240,255,0.6);
+    --ink:#0c0a07;               /* warm near-black */
+    --ink2:#171109;
+    --panel:rgba(24,17,10,0.86);
+    --panel2:rgba(34,24,13,0.92);
+    --cyan:#f0a825;              /* warm amber (primary accent) */
+    --magenta:#e0721f;           /* burnt orange (secondary) */
+    --purple:#9c5a1e;            /* deep amber-brown */
+    --line:rgba(230,180,90,0.18);
+    --good:#7bd06a;
+    --bad:#e0483a;
+    --gold:#ffce5c;
+    --txt:#f3e9d6;               /* warm off-white */
+    --dim:rgba(243,233,214,0.55);
   }
   *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body{
@@ -37,14 +37,31 @@
   #app{ position:fixed; inset:0; }
   canvas#game{ display:block; position:absolute; inset:0; touch-action:none; }
 
-  /* glow-ambient background used by menus */
+  /* dim, moody pool hall: worn brick wall + a single warm hanging lamp
+     casting a pool of amber light down the middle */
   .bgfx{ position:fixed; inset:0; z-index:0; pointer-events:none;
     background:
-      radial-gradient(ellipse 60% 45% at 18% 12%, rgba(0,229,255,0.16), transparent 60%),
-      radial-gradient(ellipse 55% 40% at 85% 20%, rgba(255,62,165,0.14), transparent 60%),
-      radial-gradient(ellipse 70% 55% at 50% 108%, rgba(155,92,255,0.18), transparent 60%),
-      var(--ink);
+      /* hanging-lamp glow */
+      radial-gradient(ellipse 42% 30% at 50% 20%, rgba(255,200,110,0.30), rgba(255,180,80,0.06) 45%, transparent 70%),
+      /* light pooling toward the centre of the room */
+      radial-gradient(ellipse 70% 60% at 50% 62%, rgba(240,170,60,0.10), transparent 70%),
+      /* worn brick courses (offset every other row) */
+      repeating-linear-gradient(0deg, rgba(0,0,0,0.34) 0 2px, transparent 2px 46px),
+      repeating-linear-gradient(90deg, rgba(0,0,0,0.30) 0 2px, transparent 2px 92px),
+      /* brick tone + vignetted darkness at the edges */
+      radial-gradient(ellipse 120% 120% at 50% 40%, #241812, #140d08 55%, #0a0705 100%);
+    background-blend-mode:normal,normal,multiply,multiply,normal;
   }
+  /* the physical lamp + its hot filament, hung from the top of the menu */
+  .lamp{ position:fixed; top:-6px; left:50%; transform:translateX(-50%); z-index:1; pointer-events:none;
+    width:132px; text-align:center; }
+  .lamp .cord{ width:2px; height:34px; margin:0 auto; background:linear-gradient(#000,#3a2a15); }
+  .lamp .shade{ width:132px; height:40px; margin-top:-2px;
+    background:linear-gradient(#1a120a,#3a2712 60%,#120b06);
+    border-radius:0 0 66px 66px / 0 0 40px 40px;
+    box-shadow:0 22px 60px 20px rgba(255,190,90,0.28), inset 0 -10px 18px rgba(255,190,90,0.35); }
+  .lamp .bulb{ width:16px; height:16px; margin:-8px auto 0; border-radius:50%;
+    background:radial-gradient(#fff6dd,#ffcf6a 60%,#e09a2a); box-shadow:0 0 26px 10px rgba(255,200,110,0.7); }
 
   /* ---------- Screens ---------- */
   .screen{ position:fixed; inset:0; z-index:20; display:flex; flex-direction:column;
@@ -53,13 +70,17 @@
   .screen.hidden{ display:none; }
   .wrap{ width:100%; max-width:520px; margin:auto 0; }
 
-  .title{ text-align:center; font-weight:900; letter-spacing:1px; line-height:.95;
-    font-size:clamp(38px,12vw,72px); margin:8px 0 2px;
-    background:linear-gradient(180deg,#fff, var(--cyan) 55%, var(--purple));
+  /* weathered, street-style title — heavy condensed lettering, warm gold,
+     grimy layered shadow instead of a clean neon glow */
+  .title{ text-align:center; line-height:.9; margin:8px 0 2px; text-transform:uppercase;
+    font-family:"Impact","Haettenschweiler","Franklin Gothic Bold","Arial Narrow Bold","Arial Black",sans-serif;
+    font-weight:900; letter-spacing:2px; font-size:clamp(44px,14vw,86px);
+    background:linear-gradient(180deg,#fff4d8 4%, var(--gold) 42%, #b06c1e 92%);
     -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
-    filter:drop-shadow(0 0 22px rgba(0,229,255,.35)); }
-  .sub{ text-align:center; color:var(--dim); font-size:clamp(12px,3.4vw,15px); font-weight:600;
-    letter-spacing:2px; text-transform:uppercase; margin:0 0 18px; }
+    text-shadow:0 2px 0 rgba(0,0,0,.55), 0 5px 14px rgba(0,0,0,.7);
+    filter:drop-shadow(0 3px 1px rgba(0,0,0,.6)) drop-shadow(0 0 26px rgba(240,168,37,.28)); }
+  .sub{ text-align:center; color:var(--dim); font-size:clamp(12px,3.4vw,15px); font-weight:700;
+    letter-spacing:4px; text-transform:uppercase; margin:2px 0 18px; }
 
   .panel{ background:var(--panel); border:1px solid var(--line); border-radius:18px;
     padding:16px; margin:12px 0; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
@@ -70,14 +91,14 @@
   .lvlbadge{ flex:none; width:52px; height:52px; border-radius:14px; display:grid; place-items:center;
     font-weight:900; font-size:22px; color:var(--ink);
     background:linear-gradient(135deg,var(--cyan),var(--purple));
-    box-shadow:0 0 20px rgba(0,229,255,.4); position:relative; }
+    box-shadow:0 0 20px rgba(240,168,37,.4); position:relative; }
   .lvlbadge small{ position:absolute; bottom:4px; font-size:7px; letter-spacing:1px; color:rgba(0,0,0,.55); }
   .lvlmeta{ flex:1; min-width:0; }
   .lvlmeta .t{ display:flex; justify-content:space-between; font-size:12px; color:var(--dim); font-weight:700; }
   .xpbar{ height:10px; border-radius:99px; background:rgba(255,255,255,.08); overflow:hidden; margin-top:6px;
     border:1px solid rgba(255,255,255,.08); }
   .xpfill{ height:100%; width:0%; border-radius:99px; transition:width .4s cubic-bezier(.2,.8,.2,1);
-    background:linear-gradient(90deg,var(--cyan),var(--magenta)); box-shadow:0 0 12px rgba(0,229,255,.6); }
+    background:linear-gradient(90deg,var(--cyan),var(--magenta)); box-shadow:0 0 12px rgba(240,168,37,.6); }
 
   .stats{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:14px; }
   .stat{ text-align:center; background:rgba(255,255,255,.04); border:1px solid var(--line); border-radius:12px; padding:10px 6px; }
@@ -86,7 +107,7 @@
 
   .modebtn{ width:100%; display:flex; align-items:center; gap:14px; text-align:left; cursor:pointer;
     border:1px solid var(--line); border-radius:16px; padding:16px; margin:10px 0; color:var(--txt);
-    background:linear-gradient(100deg, rgba(0,229,255,.10), rgba(155,92,255,.06));
+    background:linear-gradient(100deg, rgba(240,168,37,.12), rgba(224,114,31,.06));
     transition:transform .08s ease, box-shadow .12s ease, border-color .12s; }
   .modebtn:active{ transform:translateY(2px) scale(.995); }
   .modebtn .ic{ flex:none; width:46px; height:46px; border-radius:12px; display:grid; place-items:center; font-size:24px;
@@ -100,7 +121,7 @@
     transition:transform .08s, border-color .12s, box-shadow .12s; }
   .btn:active{ transform:translateY(2px); }
   .btn.primary{ color:var(--ink); border:none; background:linear-gradient(135deg,var(--cyan),var(--purple));
-    box-shadow:0 8px 24px rgba(0,229,255,.3); }
+    box-shadow:0 8px 24px rgba(240,168,37,.3); }
   .btn.magenta{ color:#fff; border:none; background:linear-gradient(135deg,var(--magenta),var(--purple)); }
 
   .backbtn{ align-self:flex-start; cursor:pointer; background:none; border:none; color:var(--cyan);
@@ -122,7 +143,7 @@
     background:rgba(255,255,255,.04); }
   .swatch .prev{ height:56px; border-radius:10px; border:1px solid rgba(0,0,0,.4); }
   .swatch .nm{ font-size:11px; font-weight:700; text-align:center; margin-top:8px; }
-  .swatch.sel{ border-color:var(--cyan); box-shadow:0 0 18px rgba(0,229,255,.35); }
+  .swatch.sel{ border-color:var(--cyan); box-shadow:0 0 18px rgba(240,168,37,.35); }
   .swatch.lock{ opacity:.5; cursor:not-allowed; }
   .swatch .lk{ position:absolute; inset:0; display:grid; place-items:center; font-size:22px;
     background:rgba(8,10,20,.55); border-radius:14px; }
@@ -189,19 +210,45 @@
   .toast b{ font-size:14px; } .toast span{ display:block; font-size:11px; color:var(--dim); }
   @keyframes toastIn{ from{opacity:0; transform:translateY(-16px) scale(.9);} to{opacity:1; transform:none;} }
 
+  /* trash-talk speech bubble — sits just under the top HUD, never over the table */
+  #smack{ position:fixed; left:50%; top:calc(env(safe-area-inset-top,0px) + 64px); transform:translateX(-50%) translateY(-8px);
+    z-index:13; pointer-events:none; max-width:min(440px,90vw); display:flex; align-items:center; gap:10px;
+    padding:9px 15px; border-radius:16px; opacity:0;
+    background:linear-gradient(180deg, rgba(40,28,15,0.96), rgba(26,18,9,0.96));
+    border:1px solid rgba(240,180,90,0.35); box-shadow:0 10px 30px rgba(0,0,0,.55), 0 0 22px rgba(240,168,37,.15); }
+  #smack.show{ animation:smackIn 3.2s cubic-bezier(.2,1.3,.4,1) forwards; }
+  #smack .face{ font-size:22px; flex:none; filter:drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+  #smack .line{ font-size:clamp(13px,3.6vw,15px); font-weight:800; color:var(--gold); letter-spacing:.3px;
+    text-shadow:0 1px 2px rgba(0,0,0,.6); }
+  #smack.hype{ border-color:rgba(123,208,106,0.45); }
+  #smack.hype .line{ color:#a6e88f; }
+  @keyframes smackIn{ 0%{opacity:0; transform:translateX(-50%) translateY(-14px) scale(.9);}
+    10%{opacity:1; transform:translateX(-50%) translateY(0) scale(1);}
+    85%{opacity:1;} 100%{opacity:0; transform:translateX(-50%) translateY(-6px);} }
+
+  /* mock "L" stamp on the loss screen */
+  #lstamp{ display:none; position:absolute; top:14%; font-family:"Impact","Arial Black",sans-serif; font-weight:900;
+    font-size:clamp(120px,40vw,300px); color:transparent; -webkit-text-stroke:8px #e0483a; text-stroke:8px #e0483a;
+    opacity:0; transform:rotate(-14deg) scale(2.4); pointer-events:none;
+    text-shadow:0 0 40px rgba(224,72,58,.5); letter-spacing:-10px; }
+  #lstamp.show{ display:block; animation:stampSlam .5s cubic-bezier(.2,1.5,.4,1) forwards; }
+  @keyframes stampSlam{ 0%{opacity:0; transform:rotate(-14deg) scale(2.4);} 60%{opacity:.95; transform:rotate(-14deg) scale(.92);}
+    100%{opacity:.9; transform:rotate(-14deg) scale(1);} }
+
   .hidden{ display:none !important; }
 </style>
 </head>
 <body>
 <div class="bgfx"></div>
+<div class="lamp" id="menuLamp"><div class="cord"></div><div class="shade"></div><div class="bulb"></div></div>
 <div id="app">
   <canvas id="game"></canvas>
 
   <!-- ===== MAIN MENU ===== -->
   <div class="screen" id="menuScreen">
     <div class="wrap">
-      <h1 class="title">NEON POCKET</h1>
-      <p class="sub">Premium Pool · Real Physics</p>
+      <h1 class="title">HOOD<br>BILLIARDS</h1>
+      <p class="sub">Rack 'em up · Late Night Pool Hall</p>
 
       <div class="panel">
         <div class="lvlrow">
@@ -281,6 +328,9 @@
       </div>
     </div>
 
+    <!-- hustler trash-talk speech bubble (never covers the table/controls) -->
+    <div id="smack"><span class="face" id="smackFace">😏</span><span class="line" id="smackLine"></span></div>
+
     <div id="bottombar">
       <div id="spinWrap">
         <div id="spinLbl">Spin</div>
@@ -298,6 +348,7 @@
     <div id="banner"></div>
 
     <div id="result">
+      <div id="lstamp">L</div>
       <div id="resTitle">GAME OVER</div>
       <div id="resSub"></div>
       <div id="resXp"></div>
@@ -314,7 +365,7 @@
 <script>
 "use strict";
 /* =====================================================================
-   NEON POCKET — a single-file, dependency-free pool game.
+   HOOD BILLIARDS — a single-file, dependency-free pool game.
    Layout:  STORAGE → PROGRESSION → COSMETICS → TABLE/PHYSICS →
             BALLS/RACK → RENDER → AIM/INPUT → RULES → AI → LOOP → UI
    ===================================================================== */
@@ -401,10 +452,10 @@ function cueOf(){ return CUES.find(c=>c.id===save.cue) || CUES[0]; }
 /* TABLE GEOMETRY + PHYSICS CONSTANTS  (table-space units)             */
 /* ------------------------------------------------------------------ */
 const PW = 880, PH = 440;          // playing field: cushion-nose to cushion-nose (2:1)
-const R = 10.2;                    // ball radius
-const POCKET_R = 21;               // pocket capture radius
+const R = 13.0;                    // ball radius (chunkier balls; spacing & pockets scale off R)
+const POCKET_R = 25.5;             // pocket capture radius (kept ~2x ball radius)
 const RAIL = 34;                   // rail (wood) thickness for rendering
-const CORNER_MOUTH = 27, SIDE_MOUTH = 25; // cushion gap half-widths at pockets
+const CORNER_MOUTH = 32, SIDE_MOUTH = 30; // cushion gap half-widths at pockets
 
 const ROLL_DECEL = 26;             // constant rolling resistance (units/s^2)
 const LINEAR_DRAG = 0.62;          // velocity-proportional drag (per second)
@@ -641,13 +692,30 @@ function drawTable(){
   ctx.fillRect(x0,y0-cW,fw,cW); ctx.fillRect(x0,y0+fh,fw,cW);
   ctx.fillRect(x0-cW,y0,cW,fh); ctx.fillRect(x0+fw,y0,cW,fh);
 
-  // pockets
+  // pockets — leather rim + deep shadow well + netting hint (real-table look)
   for(const p of POCKETS){
-    const px=tx(p.x), py=ty(p.y), pr=POCKET_R*s*(p.corner?1.18:1.05);
-    ctx.beginPath(); ctx.arc(px,py,pr*1.14,0,7); ctx.fillStyle=shade(felt.rail,0.35); ctx.fill();
-    const pg=ctx.createRadialGradient(px,py,pr*0.2,px,py,pr);
-    pg.addColorStop(0,"#000"); pg.addColorStop(0.7,"#05060c"); pg.addColorStop(1,"#12151f");
-    ctx.beginPath(); ctx.arc(px,py,pr,0,7); ctx.fillStyle=pg; ctx.fill();
+    const px=tx(p.x), py=ty(p.y), pr=POCKET_R*s*(p.corner?1.16:1.02);
+    // 1. outer leather bumper ring (worn dark leather with a soft top highlight)
+    const rim=ctx.createRadialGradient(px-pr*0.3,py-pr*0.35,pr*0.6, px,py,pr*1.34);
+    rim.addColorStop(0, shade(felt.rail,0.30)); rim.addColorStop(0.6, shade(felt.rail,-0.15)); rim.addColorStop(1,"#0b0805");
+    ctx.beginPath(); ctx.arc(px,py,pr*1.34,0,7); ctx.fillStyle=rim; ctx.fill();
+    // thin leather seam/highlight around the opening
+    ctx.beginPath(); ctx.arc(px,py,pr*1.08,0,7);
+    ctx.strokeStyle="rgba(255,220,160,0.16)"; ctx.lineWidth=Math.max(1,1.6*s); ctx.stroke();
+    // 2. the hole itself — deep well: black centre fading to a faint felt-lit edge
+    const well=ctx.createRadialGradient(px,py-pr*0.14,pr*0.08, px,py,pr);
+    well.addColorStop(0,"#000"); well.addColorStop(0.55,"#050403"); well.addColorStop(0.85,"#0d0a06"); well.addColorStop(1, shade(felt.cloth,-0.55));
+    ctx.beginPath(); ctx.arc(px,py,pr,0,7); ctx.fillStyle=well; ctx.fill();
+    // 3. netting / catch-basin hint: faint concentric arcs low in the well where balls land
+    ctx.save(); ctx.beginPath(); ctx.arc(px,py,pr*0.96,0,7); ctx.clip();
+    ctx.strokeStyle="rgba(120,95,60,0.14)"; ctx.lineWidth=Math.max(1,1*s);
+    for(let k=1;k<=3;k++){ ctx.beginPath(); ctx.arc(px,py+pr*0.34, pr*(0.30+k*0.16), Math.PI*0.08, Math.PI*0.92); ctx.stroke(); }
+    // crossing net strands
+    for(let k=-2;k<=2;k++){ ctx.beginPath(); ctx.moveTo(px+k*pr*0.24, py); ctx.lineTo(px+k*pr*0.12, py+pr*0.9); ctx.stroke(); }
+    ctx.restore();
+    // 4. crisp inner shadow lip so the opening reads as an edge, not a flat disc
+    ctx.beginPath(); ctx.arc(px,py,pr,0,7);
+    ctx.strokeStyle="rgba(0,0,0,0.85)"; ctx.lineWidth=Math.max(1.2,2*s); ctx.stroke();
   }
 }
 
@@ -764,14 +832,14 @@ function drawAim(){
   const s=view.scale;
   ctx.save();
   ctx.setLineDash([9,9]); ctx.lineWidth=2;
-  ctx.strokeStyle="rgba(0,229,255,0.85)";
+  ctx.strokeStyle="rgba(245,205,120,0.9)";
   ctx.beginPath(); ctx.moveTo(tx(pv.start.x),ty(pv.start.y)); ctx.lineTo(tx(pv.end.x),ty(pv.end.y)); ctx.stroke();
   ctx.setLineDash([]);
   if(pv.ghost){
     ctx.beginPath(); ctx.arc(tx(pv.ghost.x),ty(pv.ghost.y),R*s,0,7);
     ctx.strokeStyle="rgba(255,255,255,0.8)"; ctx.lineWidth=1.6; ctx.stroke();
     if(pv.objDir){
-      ctx.strokeStyle="rgba(255,62,165,0.9)"; ctx.setLineDash([6,6]);
+      ctx.strokeStyle="rgba(123,208,106,0.9)"; ctx.setLineDash([6,6]);
       ctx.beginPath(); ctx.moveTo(tx(pv.obj.x),ty(pv.obj.y));
       ctx.lineTo(tx(pv.obj.x+pv.objDir.x*64), ty(pv.obj.y+pv.objDir.y*64)); ctx.stroke();
       ctx.setLineDash([]);
@@ -814,7 +882,7 @@ function drawSpinSelector(){
   spinCtx.moveTo(cx,cy-r); spinCtx.lineTo(cx,cy+r); spinCtx.stroke();
   const dx=cx+spin.x*r*0.7, dy=cy - spin.y*r*0.7;
   spinCtx.beginPath(); spinCtx.arc(dx,dy,9,0,7);
-  spinCtx.fillStyle = (spin.x||spin.y)? "#ff3ea5" : "#3a6ea5";
+  spinCtx.fillStyle = (spin.x||spin.y)? "#e0721f" : "#3a6ea5";
   spinCtx.fill();
   spinCtx.strokeStyle="rgba(0,0,0,0.3)"; spinCtx.lineWidth=1.5; spinCtx.stroke();
 }
@@ -941,6 +1009,83 @@ function taTimer(){
   },1000);
 }
 
+/* ------------------------------------------------------------------ */
+/* TRASH TALK — the hustler's running commentary (PG-13 banter)        */
+/* ------------------------------------------------------------------ */
+const SMACK = {
+  miss: [
+    "Ooh, so close! And by close I mean nowhere near.",
+    "My grandma shoots straighter, and she can't see.",
+    "You aiming for the ball or just vibin'?",
+    "That's a foul against the sport itself.",
+    "Air balls in POOL? That's a new one.",
+    "I've seen better cue work at a kids' party.",
+    "You paying rent on that miss? 'Cause you own it now.",
+    "Bricklayer! Table needs a new wall over here.",
+    "Was that a shot or a cry for help?",
+    "The pockets are laughing at you, fam.",
+    "Keep that up and I'm chargin' for the lesson.",
+    "You just donated that turn to charity. To me.",
+    "Whiff city, population: you.",
+    "The felt is offended. Apologize.",
+    "That shot had commitment issues.",
+    "Nah, I ain't even gotta try. You out here missing solo.",
+    "You warmin' up the whole game or what?",
+    "Even the 8-ball felt safe that time.",
+    "Butter fingers and butter aim, huh?",
+    "That's what we call 'generous' where I'm from.",
+    "Table said 'no thanks' to that one.",
+    "You practicing your excuses already?",
+  ],
+  foul: [
+    "Scratch! Hand me that rock, it's my table now.",
+    "Foul city. Thanks for the free ball, rookie.",
+    "You just gift-wrapped me the win.",
+    "Cue ball went to the pocket like it owed it money.",
+    "That's a whole violation. Sit down.",
+    "Ball in hand? Don't mind if I do.",
+  ],
+  hype: [
+    "Okay okay, I SEE you!",
+    "Aight, that was actually clean. Respect.",
+    "Whoa — somebody's been practicing.",
+    "Now THAT'S a shot. Do it again, I dare you.",
+    "Alright hotshot, lucky one.",
+    "Hmm. Didn't hate that.",
+    "Buckets! You cookin' now.",
+    "Show off. I like it.",
+  ],
+  win: [
+    "Aight, aight — you got this one. Run it back?",
+    "Fine. You won. Don't let it go to your head.",
+    "Respect earned. The table's yours... for now.",
+    "Okay champ, put your name on the wall.",
+    "You beat me? Must be a full moon. Rematch.",
+  ],
+  loss: [
+    "GET OUTTA HERE. Rack 'em, sit down, think about it.",
+    "That's a wrap. Tell your friends you tried.",
+    "L for the ages. Framed it and hung it up.",
+    "Womp womp. Better luck next century.",
+    "You got HUSTLED. Cash only, by the way.",
+    "Send that one to the highlight reel — the blooper one.",
+  ],
+};
+const smackEl=document.getElementById("smack"), smackFaceEl=document.getElementById("smackFace"), smackLineEl=document.getElementById("smackLine");
+const _smackSeen={ miss:-1, foul:-1, hype:-1 };
+function pickLine(kind){
+  const arr=SMACK[kind]; let i;
+  do{ i=Math.floor(Math.random()*arr.length); } while(arr.length>1 && i===_smackSeen[kind]);
+  _smackSeen[kind]=i; return arr[i];
+}
+function commentate(kind){            // kind: "miss" | "foul" | "hype"
+  if(!smackEl) return;
+  smackLineEl.textContent = pickLine(kind);
+  smackFaceEl.textContent = kind==="hype"? "😲" : "😏";
+  smackEl.classList.toggle("hype", kind==="hype");
+  smackEl.classList.remove("show"); void smackEl.offsetWidth; smackEl.classList.add("show");
+}
+
 /* resolve a completed shot (all balls stopped) */
 function resolveShot(){
   const cue=balls.find(b=>b.n===0);
@@ -998,9 +1143,9 @@ function resolve8Ball(scratched){
 
   if(grpNow && groupCleared(shooter) && shooter==="human") unlockAch("table_run");
 
-  if(foul){ state.hadFoul=true; banner("FOUL","#ff4d6d"); beginTurn(shooter==="human"?"ai":"human", true); }
-  else if(pottedOwn){ banner("NICE POT","#37e0a0"); beginTurn(shooter, false); }
-  else { beginTurn(shooter==="human"?"ai":"human", false); }
+  if(foul){ state.hadFoul=true; banner("FOUL","#ff4d6d"); if(shooter==="human") commentate("foul"); beginTurn(shooter==="human"?"ai":"human", true); }
+  else if(pottedOwn){ banner("NICE POT","#37e0a0"); if(shooter==="human") commentate("hype"); beginTurn(shooter, false); }
+  else { if(shooter==="human") commentate("miss"); beginTurn(shooter==="human"?"ai":"human", false); }
 }
 
 function groupCleared(who){
@@ -1015,7 +1160,7 @@ function beginTurn(who, ballInHand){
   if(ballInHand){
     if(cue){ cue.potted=false; cue.x=PW*0.25; cue.y=PH/2; cue.vx=cue.vy=0; }
     else balls.push(makeBall(0, PW*0.25, PH/2));
-    if(who==="human"){ state.phase="ballinhand"; banner("BALL IN HAND","#00e5ff"); }
+    if(who==="human"){ state.phase="ballinhand"; banner("BALL IN HAND","#f0a825"); }
     else { aiPlaceCue(); state.phase="ai"; scheduleAI(); }
   } else {
     if(!cue || cue.potted){ if(cue){ cue.potted=false; cue.x=PW*0.25; cue.y=PH/2; cue.vx=cue.vy=0; }
@@ -1031,6 +1176,7 @@ function resolvePractice(scratched){
   if(potted.length>=3) unlockAch("multi");
   if(shot.usedSpin && potted.length) unlockAch("english");
   state.score+=potted.length;
+  if(scratched) commentate("foul"); else if(potted.length) commentate("hype"); else commentate("miss");
   if(scratched){ const c=cueBall(); c.potted=false; c.x=PW*0.25; c.y=PH/2; c.vx=c.vy=0; }
   state.phase="aim"; updateHUD();
 }
@@ -1041,9 +1187,10 @@ function resolveTimeAttack(scratched){
   state.taPots+=potted.length;
   state.taScore+=potted.length*10;
   if(potted.length>=2) state.taScore+=potted.length*5; // combo bonus
+  if(scratched) commentate("foul"); else if(potted.length) commentate("hype"); else commentate("miss");
   if(scratched){ state.taScore=Math.max(0,state.taScore-5);
     const c=cueBall(); c.potted=false; c.x=PW*0.25; c.y=PH/2; c.vx=c.vy=0; banner("SCRATCH −5","#ff4d6d"); }
-  if(!balls.some(b=>!b.potted && b.n!==0)){ const cx=cueBall(); rackBalls(false); if(cx) balls.push(cx); banner("RE-RACK!","#00e5ff"); }
+  if(!balls.some(b=>!b.potted && b.n!==0)){ const cx=cueBall(); rackBalls(false); if(cx) balls.push(cx); banner("RE-RACK!","#f0a825"); }
   state.phase="aim"; updateHUD();
 }
 
@@ -1145,8 +1292,8 @@ function endGame(humanWon){
   } else save.winStreak=0;
   persist();
   const xp = humanWon? 120 : 30;
-  showResult(humanWon?"YOU WIN!":"YOU LOSE",
-    humanWon?"Well played — the table is yours.":"The computer cleared up. Rematch?", xp);
+  showResult(humanWon?"YOU WIN!":"YOU GOT ROASTED",
+    humanWon? pickLine("win") : pickLine("loss"), xp, humanWon?"win":"loss");
   addXP(xp, humanWon?"Victory":"Game played");
   refreshMenuStats();
 }
@@ -1199,22 +1346,22 @@ function updateHUD(){
   const who=document.getElementById("turnWho"), grp=document.getElementById("turnGrp");
   const big=document.getElementById("rightBig"), lab=document.getElementById("rightLab");
   if(state.mode==="8ball"){
-    who.textContent = state.turn==="human"? "Your Turn":"Computer";
-    who.style.color = state.turn==="human"? "#00e5ff":"#ff3ea5";
+    who.textContent = state.turn==="human"? "Your Turn":"The Hustler";
+    who.style.color = state.turn==="human"? "#f0a825":"#e0721f";
     if(state.openTable) grp.innerHTML="Open table";
     else { const g=state.humanGroup;
       grp.innerHTML = "You: <b class='"+g+"'>"+(g==="solid"?"SOLIDS":"STRIPES")+"</b>"; }
     big.textContent=balls.filter(b=>!b.potted&&b.n!==0&&b.n!==8).length; lab.textContent="Balls Left";
-    big.style.color="#00e5ff";
+    big.style.color="#f0a825";
   } else if(state.mode==="timeattack"){
-    who.textContent="Time Attack"; who.style.color="#00e5ff";
+    who.textContent="Time Attack"; who.style.color="#f0a825";
     grp.textContent=state.taScore+" pts · "+state.taPots+" balls";
     big.textContent=state.timeLeft; lab.textContent="Seconds";
-    big.style.color = state.timeLeft<=10? "#ff4d6d":"#00e5ff";
+    big.style.color = state.timeLeft<=10? "#e0483a":"#f0a825";
   } else {
-    who.textContent="Practice"; who.style.color="#9b5cff";
+    who.textContent="Practice"; who.style.color="#e0a325";
     grp.textContent=PRESETS[practiceIdx].name;
-    big.textContent=state.score; lab.textContent="Potted"; big.style.color="#9b5cff";
+    big.textContent=state.score; lab.textContent="Potted"; big.style.color="#e0a325";
   }
 }
 
@@ -1226,19 +1373,25 @@ function toast(icon,title,sub){
     setTimeout(()=>el.remove(),400); }, 2600);
 }
 
-function showResult(title,sub,xp){
+function showResult(title,sub,xp,outcome){
   document.getElementById("resTitle").textContent=title;
+  document.getElementById("resTitle").style.webkitTextFillColor = outcome==="loss"? "#e0483a" : "";
   document.getElementById("resSub").textContent=sub;
   document.getElementById("resXp").textContent="+"+xp+" XP";
+  const stamp=document.getElementById("lstamp");
+  stamp.classList.remove("show");
+  if(outcome==="loss"){ void stamp.offsetWidth; stamp.classList.add("show"); }
   document.getElementById("result").classList.add("show");
 }
-function hideResult(){ document.getElementById("result").classList.remove("show"); }
+function hideResult(){ document.getElementById("result").classList.remove("show");
+  const stamp=document.getElementById("lstamp"); if(stamp) stamp.classList.remove("show"); }
 
 function show(id){
   ["menuScreen","achScreen","customScreen"].forEach(s=>document.getElementById(s).classList.add("hidden"));
   document.getElementById("gameScreen").classList.add("hidden");
   if(id==="game") document.getElementById("gameScreen").classList.remove("hidden");
   else document.getElementById(id).classList.remove("hidden");
+  const lamp=document.getElementById("menuLamp"); if(lamp) lamp.style.display = (id==="game")?"none":"block";
 }
 function showGame(){ show("game"); }
 function toMenu(){
@@ -1306,7 +1459,7 @@ document.getElementById("btnHint").onclick=()=>{
   if(state.phase==="sim"||state.phase==="ai") return;
   if(state.mode==="8ball") startGame("8ball");
   else if(state.mode==="timeattack"){ const c=cueBall(); rackBalls(false); balls.push(c||makeBall(0,PW*0.25,PH/2)); state.phase="aim"; }
-  else { loadPractice(practiceIdx+1); state.phase="aim"; updateHUD(); banner(PRESETS[practiceIdx].name,"#9b5cff"); }
+  else { loadPractice(practiceIdx+1); state.phase="aim"; updateHUD(); banner(PRESETS[practiceIdx].name,"#e0a325"); }
 };
 
 /* ------------------------------------------------------------------ */
