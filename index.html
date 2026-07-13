@@ -615,18 +615,24 @@ function resize(){
   canvas.style.width=w+"px"; canvas.style.height=h+"px";
   ctx.setTransform(dpr,0,0,dpr,0,0);
   view.dpr=dpr;
-  const fullW = PW + RAIL*2, fullH = PH + RAIL*2;
+  // PORTRAIT top-down: the table's long axis (table-x) runs VERTICALLY on
+  // screen, the short axis (table-y) runs horizontally. So the felt is
+  // PH wide by PW tall in screen space.
+  const fullW = PH + RAIL*2, fullH = PW + RAIL*2;
   const padX = 14, padTop = 82, padBot = 100;
   const availW = w - padX*2, availH = h - padTop - padBot;
   view.scale = Math.min(availW/fullW, availH/fullH);
   const drawW = fullW*view.scale, drawH = fullH*view.scale;
-  view.ox = (w-drawW)/2 + RAIL*view.scale;
-  view.oy = padTop + (availH-drawH)/2 + RAIL*view.scale;
+  view.ox = (w-drawW)/2 + RAIL*view.scale;          // screen X of table y=0 (felt left)
+  view.oy = padTop + (availH-drawH)/2 + RAIL*view.scale; // screen Y of table x=PW (felt top)
 }
 window.addEventListener("resize", resize);
 
-function tx(x){ return view.ox + x*view.scale; }
-function ty(y){ return view.oy + y*view.scale; }
+/* Table→screen mapping (rigid 90° rotation, no mirror):
+   short axis (table y, 0..PH) → screen X;  long axis (table x, 0..PW) → screen Y,
+   flipped so high x (the rack/foot) sits at the TOP and low x (cue) at the bottom. */
+function sx(px,py){ return view.ox + py*view.scale; }
+function sy(px,py){ return view.oy + (PW - px)*view.scale; }
 
 function shade(hex, amt){
   const c=parseInt(hex.slice(1),16); let r=(c>>16)&255,g=(c>>8)&255,b=c&255;
@@ -651,7 +657,8 @@ function buildFeltPattern(felt){
 
 function drawTable(){
   const felt = feltOf(), s=view.scale;
-  const x0=tx(0), y0=ty(0), fw=PW*s, fh=PH*s;
+  // felt screen rect: PH wide (short axis) × PW tall (long axis)
+  const x0=view.ox, y0=view.oy, fw=PH*s, fh=PW*s;
   // wood rails (rounded frame)
   const rx=x0-RAIL*s, ry=y0-RAIL*s, rw=fw+RAIL*2*s, rh=fh+RAIL*2*s;
   // outer drop shadow
@@ -679,11 +686,12 @@ function drawTable(){
   lg.addColorStop(0, shade(felt.cloth,0.16)); lg.addColorStop(0.55,"rgba(0,0,0,0)");
   lg.addColorStop(1,"rgba(0,0,0,0.42)");
   ctx.fillStyle=lg; ctx.fillRect(x0,y0,fw,fh);
-  // head string + spots
+  // head string (now a horizontal line across the felt) + spots
   ctx.strokeStyle="rgba(255,255,255,0.10)"; ctx.lineWidth=1.5;
-  ctx.beginPath(); ctx.moveTo(tx(PW*0.25),y0); ctx.lineTo(tx(PW*0.25),y0+fh); ctx.stroke();
+  const hsY=sy(PW*0.25,0);
+  ctx.beginPath(); ctx.moveTo(x0,hsY); ctx.lineTo(x0+fw,hsY); ctx.stroke();
   ctx.fillStyle="rgba(255,255,255,0.14)";
-  for(const sx of [0.25,0.72]){ dot(tx(PW*sx),ty(PH/2), 2.4*s); }
+  for(const frac of [0.25,0.72]){ dot(sx(PW*frac,PH/2), sy(PW*frac,PH/2), 2.4*s); }
   ctx.restore();
 
   // cushion noses
@@ -694,7 +702,7 @@ function drawTable(){
 
   // pockets — leather rim + deep shadow well + netting hint (real-table look)
   for(const p of POCKETS){
-    const px=tx(p.x), py=ty(p.y), pr=POCKET_R*s*(p.corner?1.16:1.02);
+    const px=sx(p.x,p.y), py=sy(p.x,p.y), pr=POCKET_R*s*(p.corner?1.16:1.02);
     // 1. outer leather bumper ring (worn dark leather with a soft top highlight)
     const rim=ctx.createRadialGradient(px-pr*0.3,py-pr*0.35,pr*0.6, px,py,pr*1.34);
     rim.addColorStop(0, shade(felt.rail,0.30)); rim.addColorStop(0.6, shade(felt.rail,-0.15)); rim.addColorStop(1,"#0b0805");
@@ -720,7 +728,7 @@ function drawTable(){
 }
 
 function drawBall(b){
-  const s=view.scale, x=tx(b.x), y=ty(b.y), r=R*s;
+  const s=view.scale, x=sx(b.x,b.y), y=sy(b.x,b.y), r=R*s;
   // soft contact shadow
   ctx.beginPath(); ctx.ellipse(x+r*0.28, y+r*0.42, r*1.02, r*0.7, 0,0,7);
   ctx.fillStyle="rgba(0,0,0,0.38)"; ctx.fill();
@@ -760,7 +768,7 @@ function drawSinking(dt){
     const cx=k.x+(k.tx-k.x)*t, cy=k.y+(k.ty-k.y)*t;
     const r=R*s*(1-t*0.85);
     ctx.save(); ctx.globalAlpha=1-t*0.7;
-    ctx.beginPath(); ctx.arc(tx(cx),ty(cy),r,0,7);
+    ctx.beginPath(); ctx.arc(sx(cx,cy),sy(cx,cy),r,0,7);
     ctx.fillStyle = k.n===0? "#f5f5f5" : (k.type==="stripe"? "#e8e8e8" : k.color);
     ctx.fill(); ctx.restore();
     if(t>=1) sinking.splice(i,1);
@@ -772,9 +780,9 @@ function drawTrays(){
   if(state.mode!=="8ball") return;
   const s=view.scale;
   const potted=balls.filter(b=>b.potted && b.n!==0).map(b=>b.n).sort((a,b)=>a-b);
-  let i=0, y=ty(PH)+(RAIL+16)*s;
+  let i=0, y=view.oy + PW*s + (RAIL+15)*s;   // just below the (now bottom) rail
   for(const n of potted){
-    const bx=tx(0)+ i*(R*1.9*s) + R*s; i++;
+    const bx=view.ox + i*(R*1.9*s) + R*s; i++;
     const col = n===8?"#141414": baseColor(n);
     ctx.beginPath(); ctx.arc(bx, y, R*0.82*s,0,7);
     ctx.fillStyle=ballType(n)==="stripe"?"#eee":col; ctx.fill();
@@ -833,15 +841,16 @@ function drawAim(){
   ctx.save();
   ctx.setLineDash([9,9]); ctx.lineWidth=2;
   ctx.strokeStyle="rgba(245,205,120,0.9)";
-  ctx.beginPath(); ctx.moveTo(tx(pv.start.x),ty(pv.start.y)); ctx.lineTo(tx(pv.end.x),ty(pv.end.y)); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(sx(pv.start.x,pv.start.y),sy(pv.start.x,pv.start.y)); ctx.lineTo(sx(pv.end.x,pv.end.y),sy(pv.end.x,pv.end.y)); ctx.stroke();
   ctx.setLineDash([]);
   if(pv.ghost){
-    ctx.beginPath(); ctx.arc(tx(pv.ghost.x),ty(pv.ghost.y),R*s,0,7);
+    ctx.beginPath(); ctx.arc(sx(pv.ghost.x,pv.ghost.y),sy(pv.ghost.x,pv.ghost.y),R*s,0,7);
     ctx.strokeStyle="rgba(255,255,255,0.8)"; ctx.lineWidth=1.6; ctx.stroke();
     if(pv.objDir){
       ctx.strokeStyle="rgba(123,208,106,0.9)"; ctx.setLineDash([6,6]);
-      ctx.beginPath(); ctx.moveTo(tx(pv.obj.x),ty(pv.obj.y));
-      ctx.lineTo(tx(pv.obj.x+pv.objDir.x*64), ty(pv.obj.y+pv.objDir.y*64)); ctx.stroke();
+      const ox2=pv.obj.x+pv.objDir.x*64, oy2=pv.obj.y+pv.objDir.y*64;
+      ctx.beginPath(); ctx.moveTo(sx(pv.obj.x,pv.obj.y),sy(pv.obj.x,pv.obj.y));
+      ctx.lineTo(sx(ox2,oy2), sy(ox2,oy2)); ctx.stroke();
       ctx.setLineDash([]);
     }
   }
@@ -856,14 +865,15 @@ function drawCueStick(cue){
   const len = 320;
   const bx=cue.x+back.x*gap, by=cue.y+back.y*gap;
   const ex=bx+back.x*len, ey=by+back.y*len;
+  const tipx=cue.x+back.x*(gap-3), tipy=cue.y+back.y*(gap-3);
   ctx.save(); ctx.lineCap="round";
-  const grad=ctx.createLinearGradient(tx(bx),ty(by),tx(ex),ty(ey));
+  const grad=ctx.createLinearGradient(sx(bx,by),sy(bx,by),sx(ex,ey),sy(ex,ey));
   grad.addColorStop(0, cue2.shaft); grad.addColorStop(0.5, cue2.shaft2); grad.addColorStop(1, cue2.butt);
   ctx.strokeStyle=grad; ctx.lineWidth=6.5*s;
-  ctx.beginPath(); ctx.moveTo(tx(bx),ty(by)); ctx.lineTo(tx(ex),ty(ey)); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(sx(bx,by),sy(bx,by)); ctx.lineTo(sx(ex,ey),sy(ex,ey)); ctx.stroke();
   ctx.strokeStyle=cue2.tip; ctx.lineWidth=6.5*s;
-  ctx.beginPath(); ctx.moveTo(tx(cue.x+back.x*(gap-3)),ty(cue.y+back.y*(gap-3)));
-  ctx.lineTo(tx(bx),ty(by)); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(sx(tipx,tipy),sy(tipx,tipy));
+  ctx.lineTo(sx(bx,by),sy(bx,by)); ctx.stroke();
   ctx.restore();
 }
 
@@ -920,7 +930,9 @@ function shoot(dir, power){
 /* INPUT — aim drag + ball-in-hand placement                           */
 /* ------------------------------------------------------------------ */
 function screenToTable(clientX,clientY){
-  return { x:(clientX-view.ox)/view.scale, y:(clientY-view.oy)/view.scale };
+  // inverse of the sx/sy rotation
+  return { x: PW - (clientY-view.oy)/view.scale,
+           y: (clientX-view.ox)/view.scale };
 }
 let pointerDown=false;
 function onDown(e){
